@@ -3,6 +3,7 @@ file so the operator can still read verification and reset links locally."""
 from __future__ import annotations
 
 import logging
+import os
 import smtplib
 from email.message import EmailMessage
 from email.utils import formataddr, parseaddr
@@ -14,6 +15,7 @@ log = logging.getLogger("marsad.mail")
 # SMTP can also be configured at runtime from the database (SystemState), so a
 # host whose environment variables are hard to edit can still send mail.
 _DB_KEYS = {
+    "resend_api_key": "RESEND_API_KEY",
     "smtp_host": "SMTP_HOST",
     "smtp_port": "SMTP_PORT",
     "smtp_user": "SMTP_USER",
@@ -51,6 +53,7 @@ def smtp_config() -> dict[str, str]:
     """Environment wins; the database fills anything the environment lacks."""
     runtime = _runtime_smtp()
     cfg = {
+        "api_key": os.environ.get("RESEND_API_KEY", "") or runtime.get("resend_api_key", ""),
         "host": settings.smtp_host or runtime.get("smtp_host", ""),
         "port": str(settings.smtp_port) if settings.smtp_host else (runtime.get("smtp_port") or str(settings.smtp_port)),
         "user": settings.smtp_user or runtime.get("smtp_user", ""),
@@ -61,8 +64,31 @@ def smtp_config() -> dict[str, str]:
     return cfg
 
 
+def _send_via_api(cfg: dict[str, str], to: str, subject: str, body: str) -> bool:
+    """HTTPS delivery (Resend API): works on hosts that block outbound SMTP."""
+    import httpx
+
+    sender = parseaddr(cfg["sender"])[1] or cfg["sender"]
+    try:
+        response = httpx.post(
+            "https://api.resend.com/emails",
+            headers={"Authorization": f"Bearer {cfg['api_key']}", "Content-Type": "application/json"},
+            json={"from": sender, "to": [to], "subject": subject, "text": body},
+            timeout=20,
+        )
+        if response.status_code >= 400:
+            log.error("Resend API error %s: %s", response.status_code, response.text[:300])
+            return False
+        return True
+    except Exception as exc:  # pragma: no cover - external service
+        log.error("Resend API request failed: %s", exc)
+        return False
+
+
 def send_email(to: str, subject: str, body: str) -> bool:
     cfg = smtp_config()
+    if cfg["api_key"]:
+        return _send_via_api(cfg, to, subject, body)
     if not cfg["host"]:
         log.warning("SMTP not configured; email to %s kept in data/logs/mail.log", to)
         with (settings.logs_dir / "mail.log").open("a", encoding="utf-8") as fh:

@@ -86,7 +86,8 @@ class Settings:
         try:
             from .mailer import smtp_config
 
-            return bool(smtp_config()["host"])
+            cfg = smtp_config()
+            return bool(cfg["host"] or cfg.get("api_key"))
         except Exception:
             return False
 
