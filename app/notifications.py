@@ -39,6 +39,17 @@ def _aware(value: Optional[dt.datetime]) -> Optional[dt.datetime]:
     return value if value.tzinfo else value.replace(tzinfo=dt.timezone.utc)
 
 
+def within_live_window(article: Article) -> bool:
+    """An alert is only ever raised for an article published inside the live window."""
+    published = article.published_at
+    if published is None:
+        return False
+    if published.tzinfo is None:
+        published = published.replace(tzinfo=dt.timezone.utc)
+    cutoff = dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=settings.max_article_age_hours)
+    return published >= cutoff
+
+
 def build_notification(article: Article, incident: Optional[Incident], *, is_update: bool = False) -> Notification:
     type_label = INCIDENT_TYPE_LABELS.get(article.incident_type, "واقعة")
     place = article.governorate or article.location_text or article.water_body or "غير متاح"
@@ -109,6 +120,8 @@ def notify_for_article(
     is_update: bool = False,
 ) -> Optional[Notification]:
     if article.importance not in ("critical", "urgent"):
+        return None
+    if getattr(article, "is_archived", False) or not within_live_window(article):
         return None
 
     now = dt.datetime.now(dt.timezone.utc)
