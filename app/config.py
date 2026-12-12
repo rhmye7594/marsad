@@ -55,6 +55,12 @@ class Settings:
         "MarsadBot/1.0 (+monitoring of public news; contact: admin@example.org)",
     )
     fetch_article_text: bool = _bool("FETCH_ARTICLE_TEXT", False)
+    # Reading the publication date from the article page itself (see
+    # app/ingest/pubdate.py). Capped per cycle so one run stays inside the
+    # scheduled job's time budget; the backfill command catches the rest.
+    date_lookup_enabled: bool = _bool("DATE_LOOKUP_ENABLED", True)
+    date_lookup_max_per_cycle: int = _int("DATE_LOOKUP_MAX_PER_CYCLE", 25)
+    date_lookup_timeout: float = float(os.environ.get("DATE_LOOKUP_TIMEOUT", "15"))
     http_timeout: float = float(os.environ.get("HTTP_TIMEOUT", "20"))
 
     smtp_host: str = os.environ.get("SMTP_HOST", "")

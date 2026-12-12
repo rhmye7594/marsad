@@ -15,8 +15,7 @@
   <div class="news-item"><div class="news-body">
     <a class="news-title" href="/news/{{ a.id }}">{{ a.title }}</a>
     <div class="meta"><span>{{ a.outlet_name or 'غير متاح' }}</span>
-      <span>نشر: {{ a.published_at.strftime('%Y-%m-%d %H:%M') if a.published_at else 'غير متاح' }}</span>
-      <span>اكتُشف: {{ a.discovered_at.strftime('%Y-%m-%d %H:%M') }}</span>
+      <span>تاريخ النشر: {{ a.published_at | cairo }}</span>
       {% if a.is_update %}<span class="chip">تطور جديد</span>{% endif %}
       {% if a.is_duplicate %}<span class="chip">نسخة مطابقة</span>{% endif %}</div>
   </div><div class="news-side">

@@ -14,6 +14,7 @@ from sqlalchemy import String, and_, cast, func, or_, select, text
 from sqlalchemy.orm import Session
 
 from .arabic import normalize, search_tokens
+from .tzutil import CAIRO_TZ, cairo_now
 from .models import Article, Source, UserArticleState
 from .taxonomy import GOVERNORATES
 
@@ -43,7 +44,7 @@ class SearchParams:
     review_state: str = ""
     page: int = 1
     per_page: int = 20
-    sort: str = "discovered"
+    sort: str = "published"
     include_duplicates: bool = False
     only_saved: bool = False
     only_unread: bool = False
@@ -54,8 +55,9 @@ class SearchParams:
         return data
 
 
-def _period_bounds(period: str, tz: dt.timezone = dt.timezone(dt.timedelta(hours=2))) -> tuple[Optional[dt.datetime], Optional[dt.datetime]]:
-    now = dt.datetime.now(tz)
+def _period_bounds(period: str, tz: dt.tzinfo = CAIRO_TZ) -> tuple[Optional[dt.datetime], Optional[dt.datetime]]:
+    """Period filters work on the publication date, in Cairo time."""
+    now = cairo_now()
     if period == "today":
         start = now.replace(hour=0, minute=0, second=0, microsecond=0)
         return start, None
@@ -72,12 +74,12 @@ def build_statement(params: SearchParams):
 
     start, _ = _period_bounds(params.period)
     if start:
-        stmt = stmt.where(Article.discovered_at >= start)
+        stmt = stmt.where(Article.published_at >= start)
     if params.date_from:
-        stmt = stmt.where(Article.discovered_at >= dt.datetime.combine(params.date_from, dt.time.min, tzinfo=dt.timezone.utc))
+        stmt = stmt.where(Article.published_at >= dt.datetime.combine(params.date_from, dt.time.min, tzinfo=CAIRO_TZ))
     if params.date_to:
         stmt = stmt.where(
-            Article.discovered_at < dt.datetime.combine(params.date_to + dt.timedelta(days=1), dt.time.min, tzinfo=dt.timezone.utc)
+            Article.published_at < dt.datetime.combine(params.date_to + dt.timedelta(days=1), dt.time.min, tzinfo=CAIRO_TZ)
         )
     if params.category:
         stmt = stmt.where(cast(Article.categories, String).like(f'%"{params.category}"%'))
@@ -121,12 +123,12 @@ def build_statement(params: SearchParams):
             sub = sub.where(state.is_read.is_(False))
         stmt = stmt.where(Article.id.in_(sub))
 
-    if params.sort == "published":
-        stmt = stmt.order_by(Article.published_at.desc().nullslast(), Article.discovered_at.desc())
-    elif params.sort == "importance":
-        stmt = stmt.order_by(Article.importance_score.desc(), Article.discovered_at.desc())
+    # Ordering is by publication date everywhere; there is no "latest
+    # discovered" order any more because the platform shows one date only.
+    if params.sort == "importance":
+        stmt = stmt.order_by(Article.importance_score.desc(), Article.published_at.desc().nullslast(), Article.id.desc())
     else:
-        stmt = stmt.order_by(Article.discovered_at.desc())
+        stmt = stmt.order_by(Article.published_at.desc().nullslast(), Article.id.desc())
     return stmt
 
 

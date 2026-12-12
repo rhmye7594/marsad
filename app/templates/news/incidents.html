@@ -6,7 +6,7 @@
 <div class="sub">كل واقعة قد تنشرها عدة مواقع؛ تُعرض هنا مرة واحدة مع كل مصادرها</div></div></div>
 <div class="card">
 <table>
-<thead><tr><th>الواقعة</th><th>النوع</th><th>المحافظة</th><th>الأهمية</th><th>عدد المصادر</th><th>آخر تحديث</th></tr></thead>
+<thead><tr><th>الواقعة</th><th>النوع</th><th>المحافظة</th><th>الأهمية</th><th>عدد المصادر</th><th>تاريخ النشر</th></tr></thead>
 <tbody>
 {% for inc in incidents %}
 <tr>
@@ -15,7 +15,7 @@
   <td>{{ inc.governorate or 'غير متاح' }}</td>
   <td>{{ m.importance_badge(inc.importance, importance_labels) }}</td>
   <td>{{ inc.article_count }}</td>
-  <td class="nowrap">{{ inc.last_update_at.strftime('%Y-%m-%d %H:%M') }}</td>
+  <td class="nowrap">{{ incident_dates.get(inc.id) | cairo }}</td>
 </tr>
 {% else %}<tr><td colspan="6" class="empty">لا توجد وقائع مجمّعة بعد.</td></tr>{% endfor %}
 </tbody></table>

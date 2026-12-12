@@ -25,6 +25,7 @@ from .models import (
     UserNotification,
 )
 from .taxonomy import INCIDENT_TYPE_LABELS, IMPORTANCE_LABELS
+from .tzutil import fmt_cairo
 
 log = logging.getLogger("marsad.notify")
 
@@ -44,9 +45,8 @@ def build_notification(article: Article, incident: Optional[Incident], *, is_upd
     body_parts = [
         f"نوع الواقعة: {type_label}",
         f"المكان: {place}",
-        f"تاريخ ووقت الواقعة: {'غير متاح' if article.published_at is None else article.published_at.strftime('%Y-%m-%d %H:%M')}",
+        f"تاريخ النشر: {fmt_cairo(article.published_at)}",
         f"المصدر: {article.outlet_name or 'غير متاح'}",
-        f"وقت الاكتشاف: {article.discovered_at.strftime('%Y-%m-%d %H:%M')}",
     ]
     return Notification(
         incident_id=incident.id if incident else None,

@@ -17,8 +17,7 @@ from .models import (
     SystemState,
 )
 from .taxonomy import CATEGORY_LABELS, GOVERNORATES, INCIDENT_TYPE_LABELS
-
-CAIRO_TZ = dt.timezone(dt.timedelta(hours=2))
+from .tzutil import CAIRO_TZ, cairo_day_start
 
 DROWNING_SLUGS = {"drowning_rescue", "bodies_found", "boat_capsize"}
 VIOLATION_SLUGS = {
@@ -46,10 +45,10 @@ def _base():
 
 
 def headline_counts(session: Session) -> dict:
-    now = dt.datetime.now(CAIRO_TZ)
-    day_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    day_start = cairo_day_start()
     total = session.scalar(_base()) or 0
-    today = session.scalar(_base().where(Article.discovered_at >= day_start)) or 0
+    # "today" counts articles *published* today, in Cairo time
+    today = session.scalar(_base().where(Article.published_at >= day_start)) or 0
     critical = session.scalar(_base().where(Article.importance == "critical")) or 0
     urgent = session.scalar(_base().where(Article.importance == "urgent")) or 0
     drowning = session.scalar(_base().where(_category_condition(DROWNING_SLUGS))) or 0
@@ -132,10 +131,10 @@ def by_type(session: Session, limit: int = 8) -> list[dict]:
 
 
 def daily_counts(session: Session, days: int = 14) -> list[dict]:
-    start = (dt.datetime.now(CAIRO_TZ) - dt.timedelta(days=days - 1)).replace(hour=0, minute=0, second=0, microsecond=0)
+    start = cairo_day_start(days - 1)
     rows = session.execute(
-        select(func.date_trunc("day", Article.discovered_at).label("day"), func.count())
-        .where(Article.is_duplicate.is_(False), Article.discovered_at >= start)
+        select(func.date_trunc("day", Article.published_at).label("day"), func.count())
+        .where(Article.is_duplicate.is_(False), Article.published_at >= start)
         .group_by("day")
         .order_by("day")
     ).all()
@@ -173,5 +172,5 @@ def recent_articles(session: Session, limit: int = 8, importance: Optional[str] 
     stmt = select(Article).where(Article.is_duplicate.is_(False))
     if importance:
         stmt = stmt.where(Article.importance == importance)
-    stmt = stmt.order_by(Article.discovered_at.desc()).limit(limit)
+    stmt = stmt.order_by(Article.published_at.desc().nullslast()).limit(limit)
     return list(session.scalars(stmt))

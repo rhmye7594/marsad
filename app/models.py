@@ -226,7 +226,20 @@ class Article(Base):
     content_excerpt: Mapped[str] = mapped_column(Text, default="")
     content_text: Mapped[Optional[str]] = mapped_column(Text)
 
+    #: The publisher's own publication instant, stored in UTC. This is the one
+    #: date the interface shows.
     published_at: Mapped[Optional[dt.datetime]] = mapped_column(DateTime(timezone=True), index=True)
+    #: Where ``published_at`` came from: json-ld / meta / time-tag / visible /
+    #: feed (the page could not be read) / unavailable (no date anywhere).
+    published_source: Mapped[str] = mapped_column(String(20), default="", nullable=False)
+    #: The raw value found on the page, kept so a wrong date can be traced.
+    published_raw: Mapped[Optional[str]] = mapped_column(String(120))
+    #: The timestamp the feed or news search engine gave us, kept for reference
+    #: only; it is never shown as the publication date.
+    feed_published_at: Mapped[Optional[dt.datetime]] = mapped_column(DateTime(timezone=True))
+    published_checked_at: Mapped[Optional[dt.datetime]] = mapped_column(DateTime(timezone=True))
+    #: When the platform first saw the item. Stored for internal use (dedup,
+    #: run statistics); it is not shown as a publication date.
     discovered_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
     incident_type: Mapped[str] = mapped_column(String(60), default="other", index=True)

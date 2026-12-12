@@ -7,7 +7,7 @@ from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..arabic import normalize
@@ -65,7 +65,7 @@ def _params_from_request(request: Request, user: User) -> SearchParams:
         review_state=q.get("review_state") or "",
         page=page,
         per_page=PER_PAGE,
-        sort=q.get("sort") or "discovered",
+        sort=q.get("sort") or "published",
         include_duplicates=q.get("include_duplicates") == "1",
         user_id=user.id,
     )
@@ -218,7 +218,7 @@ async def news_detail(article_id: int, request: Request, user: User = Depends(re
             db.scalars(
                 select(Article)
                 .where(Article.incident_id == article.incident_id, Article.id != article.id)
-                .order_by(Article.discovered_at.desc())
+                .order_by(Article.published_at.desc().nullslast())
                 .limit(20)
             )
         )
@@ -289,7 +289,28 @@ async def incidents(request: Request, user: User = Depends(require_user), db: Se
     rows = list(
         db.scalars(select(Incident).order_by(Incident.last_update_at.desc()).limit(80))
     )
-    return render(request, "news/incidents.html", user, db, incidents=rows, importance_labels=IMPORTANCE_LABELS, active_page="incidents")
+    # one date per incident: the newest publication date among its articles
+    ids = [row.id for row in rows]
+    published: dict[int, dt.datetime] = {}
+    if ids:
+        published = {
+            incident_id: newest
+            for incident_id, newest in db.execute(
+                select(Article.incident_id, func.max(Article.published_at))
+                .where(Article.incident_id.in_(ids))
+                .group_by(Article.incident_id)
+            ).all()
+        }
+    return render(
+        request,
+        "news/incidents.html",
+        user,
+        db,
+        incidents=rows,
+        incident_dates=published,
+        importance_labels=IMPORTANCE_LABELS,
+        active_page="incidents",
+    )
 
 
 @router.get("/incidents/{incident_id}")
@@ -298,7 +319,7 @@ async def incident_detail(incident_id: int, request: Request, user: User = Depen
     if incident is None:
         raise HTTPException(status_code=404, detail="الواقعة غير موجودة")
     articles = list(
-        db.scalars(select(Article).where(Article.incident_id == incident.id).order_by(Article.discovered_at.desc()))
+        db.scalars(select(Article).where(Article.incident_id == incident.id).order_by(Article.published_at.desc().nullslast()))
     )
     return render(
         request,

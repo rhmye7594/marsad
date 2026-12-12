@@ -14,9 +14,12 @@ from .config import settings
 from .db import get_db
 from .models import User, UserNotification
 from .security import csrf_token, load_session
+from .tzutil import cairo_now, fmt_cairo
 from .taxonomy import CATEGORY_LABELS, IMPORTANCE_LABELS, INCIDENT_TYPE_LABELS, REVIEW_LABELS
 
 templates = Jinja2Templates(directory=str(settings.base_dir / "app" / "templates"))
+# one filter for every date in the interface: stored in UTC, shown in Cairo time
+templates.env.filters["cairo"] = fmt_cairo
 
 
 class AuthRequired(Exception):
@@ -65,7 +68,7 @@ def render(request: Request, template: str, user: Optional[User], db: Session, *
     base = {
         "request": request,
         "user": user,
-        "now": dt.datetime.now(dt.timezone(dt.timedelta(hours=2))),
+        "now": cairo_now(),
         "app_name": "منظومة الرصد البيئي والنهري",
         "csrf": csrf_token(request.cookies.get(settings.session_cookie) or "") if user else "",
         "unread_count": unread_notifications(db, user) if user else 0,

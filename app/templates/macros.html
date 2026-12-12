@@ -62,8 +62,7 @@
       <span>🏷️ {{ type_labels.get(article.incident_type, article.incident_type) }}</span>
       <span>📍 {{ article.governorate or article.location_text or 'غير متاح' }}</span>
       <span>🗞️ {{ article.outlet_name or 'غير متاح' }}</span>
-      <span>📅 نشر: {{ article.published_at.strftime('%Y-%m-%d %H:%M') if article.published_at else 'غير متاح' }}</span>
-      <span>⏱️ اكتُشف: {{ article.discovered_at.strftime('%Y-%m-%d %H:%M') }}</span>
+      <span title="تاريخ النشر كما هو على صفحة الخبر — بتوقيت القاهرة">🗓️ تاريخ النشر: {{ article.published_at | cairo }}{% if article.published_source == 'feed' %} <span class="chip" title="تعذّر قراءة صفحة الخبر؛ التاريخ مأخوذ من تغذية الموقع وقد يختلف">من التغذية</span>{% endif %}</span>
     </div>
     <div style="margin-top:7px">
       {% for slug in (article.categories or [])[:4] %}<span class="chip">{{ category_names.get(slug, slug) if category_names else slug }}</span>{% endfor %}

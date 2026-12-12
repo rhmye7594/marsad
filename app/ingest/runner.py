@@ -30,6 +30,7 @@ from ..notifications import notify_for_article
 from ..taxonomy import IMPORTANCE_LABELS
 from .feeds import RawItem, feed_summary_text, parse_bing_news, parse_feed, parse_google_news
 from .http import PoliteFetcher
+from .pubdate import resolve_for_url
 
 log = logging.getLogger("marsad.runner")
 
@@ -63,6 +64,49 @@ class CycleStats:
             "errors": self.errors[:10],
             "duration_seconds": round(self.duration_seconds, 1),
         }
+
+
+class _DateBudget:
+    """How many article pages this cycle may open to read the real date."""
+
+    def __init__(self, limit: int):
+        self.limit = max(0, int(limit))
+        self.used = 0
+
+    def remaining(self) -> int:
+        return max(0, self.limit - self.used)
+
+    def take(self) -> bool:
+        if self.remaining() <= 0:
+            return False
+        self.used += 1
+        return True
+
+
+def _fill_publication_date(fetcher: PoliteFetcher, article: Article, raw: RawItem, budget: _DateBudget) -> None:
+    """Replace the feed's timestamp with the date the publisher's page shows.
+
+    The feed value is kept in ``feed_published_at`` for reference and the
+    provenance is recorded in ``published_source`` so the interface can say where
+    a date came from. Nothing is invented: if the page has no date, the article
+    keeps the feed value and is marked ``feed``; if there is no date anywhere the
+    article is marked ``unavailable`` and shows «غير متاح».
+    """
+    article.feed_published_at = raw.published_at
+    if not settings.date_lookup_enabled or not budget.take():
+        article.published_source = "feed" if raw.published_at else "unavailable"
+        article.published_checked_at = dt.datetime.now(dt.timezone.utc)
+        return
+    info = resolve_for_url(fetcher, article.url, reference=raw.published_at)
+    article.published_checked_at = dt.datetime.now(dt.timezone.utc)
+    if info.published_at:
+        article.published_at = info.published_at
+        article.published_source = info.source
+        article.published_raw = (info.raw_value or "")[:120]
+        return
+    article.published_source = "feed" if raw.published_at else "unavailable"
+    article.published_raw = (info.error or "")[:120]
+    log.info("publication date not read for %s: %s", article.url, info.error)
 
 
 def canonical_url(url: str) -> str:
@@ -183,6 +227,8 @@ def _store_item(
     keywords: list[dict],
     index: SimilarityIndex,
     stats: CycleStats,
+    fetcher: PoliteFetcher,
+    date_budget: _DateBudget,
 ) -> Optional[Article]:
     fingerprint = url_fingerprint(raw.url)
     existing = session.scalar(select(Article.id).where(Article.url_hash == fingerprint))
@@ -254,6 +300,7 @@ def _store_item(
         summary=result.summary or "",
         content_excerpt=body,
         published_at=raw.published_at,
+        feed_published_at=raw.published_at,
         discovered_at=now,
         incident_type=result.incident_type,
         categories=[c["slug"] for c in result.categories],
@@ -290,6 +337,10 @@ def _store_item(
         )
     )
     session.add(article)
+    session.flush()
+
+    # the feed date is only a starting point: read the real one from the page
+    _fill_publication_date(fetcher, article, raw, date_budget)
     session.flush()
 
     # keyword links + hit counters
@@ -340,6 +391,7 @@ def run_cycle(session: Session, *, trigger: str = "scheduler", source_ids: Optio
     sources = list(session.scalars(stmt))
     index = SimilarityIndex(_recent_rows(session))
     fetcher = PoliteFetcher()
+    date_budget = _DateBudget(settings.date_lookup_max_per_cycle)
 
     try:
         for source in sources:
@@ -350,7 +402,7 @@ def run_cycle(session: Session, *, trigger: str = "scheduler", source_ids: Optio
                 items = _fetch_source(fetcher, source, keywords, stats)
                 stats.items_seen += len(items)
                 for raw in items:
-                    _store_item(session, raw, source, keywords, index, stats)
+                    _store_item(session, raw, source, keywords, index, stats, fetcher, date_budget)
                 source.last_run_at = dt.datetime.now(dt.timezone.utc)
                 source.last_success_at = source.last_run_at
                 source.last_error = None

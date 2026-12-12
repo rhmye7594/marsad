@@ -10,7 +10,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from sqlalchemy import select, text
+from sqlalchemy import or_, select, text
 
 from .config import settings
 from .db import SessionLocal, init_db
@@ -101,6 +101,63 @@ def cmd_reclassify(args) -> None:
         print(f"أُعيد تصنيف {len(rows)} خبرًا، تغيّر {changed}.")
 
 
+def cmd_backfill_dates(args) -> None:
+    """Re-read every stored article's publication date from the publisher page."""
+    from .ingest.http import PoliteFetcher
+    from .ingest.pubdate import resolve_for_url
+    from .models import Article
+
+    init_db()
+    fetcher = PoliteFetcher()
+    done = updated = 0
+    failed: dict[str, int] = {}
+    sources: dict[str, int] = {}
+    try:
+        with SessionLocal() as session:
+            stmt = select(Article).order_by(Article.published_at.desc().nullslast(), Article.id.desc())
+            if not args.force:
+                stmt = stmt.where(
+                    or_(
+                        Article.published_source.is_(None),
+                        Article.published_source.notin_(("json-ld", "meta", "time-tag", "visible")),
+                    )
+                )
+            if args.limit:
+                stmt = stmt.limit(args.limit)
+            rows = list(session.scalars(stmt))
+            print(f"عدد الأخبار المطلوب فحصها: {len(rows)}")
+            for index, article in enumerate(rows, 1):
+                reference = article.feed_published_at or article.published_at
+                info = resolve_for_url(fetcher, article.url, reference=reference)
+                article.published_checked_at = dt.datetime.now(dt.timezone.utc)
+                article.feed_published_at = article.feed_published_at or article.published_at
+                if info.published_at:
+                    before = article.published_at
+                    article.published_at = info.published_at
+                    article.published_source = info.source
+                    article.published_raw = (info.raw_value or "")[:120]
+                    sources[info.source] = sources.get(info.source, 0) + 1
+                    if before is None or abs((info.published_at - before).total_seconds()) > 60:
+                        updated += 1
+                else:
+                    article.published_source = "feed" if article.feed_published_at else "unavailable"
+                    article.published_raw = (info.error or "")[:120]
+                    host = (article.outlet_domain or "").replace("www.", "") or "غير معروف"
+                    failed[host] = failed.get(host, 0) + 1
+                done += 1
+                if index % 10 == 0:
+                    session.commit()
+                    print(f"  {index}/{len(rows)} …")
+            session.commit()
+    finally:
+        fetcher.close()
+    print(f"تم فحص {done} خبرًا، تغيّر تاريخ {updated}.")
+    print(f"مصادر التاريخ: {sources}")
+    if failed:
+        top = sorted(failed.items(), key=lambda item: -item[1])[:12]
+        print(f"تعذّر قراءة صفحة الخبر في {sum(failed.values())} خبرًا ({len(failed)} نطاقًا): {top}")
+
+
 def cmd_backup(args) -> None:
     path = backup_database()
     print(path)
@@ -152,6 +209,11 @@ def main(argv: list[str] | None = None) -> None:
 
     sub.add_parser("run-cycle", help="تشغيل دورة رصد واحدة الآن").set_defaults(func=cmd_run_cycle)
     sub.add_parser("reclassify", help="إعادة تصنيف الأخبار المخزنة بعد تعديل القواعد").set_defaults(func=cmd_reclassify)
+    backfill = sub.add_parser("backfill-dates", help="إعادة قراءة تاريخ النشر من صفحة كل خبر")
+    backfill.add_argument("--limit", type=int, default=0)
+    backfill.add_argument("--force", action="store_true")
+    backfill.set_defaults(func=cmd_backfill_dates)
+
     sub.add_parser("backup", help="نسخة احتياطية من قاعدة البيانات").set_defaults(func=cmd_backup)
 
     restore = sub.add_parser("restore", help="استعادة نسخة احتياطية")

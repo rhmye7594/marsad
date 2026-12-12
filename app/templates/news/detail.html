@@ -22,8 +22,9 @@
     <div class="card-head"><h2>تفاصيل الخبر</h2></div>
     <div class="card-body">
       <dl class="kv">
-        <dt>تاريخ النشر (المصدر)</dt><dd>{{ article.published_at.strftime('%Y-%m-%d %H:%M') if article.published_at else 'غير متاح' }}</dd>
-        <dt>تاريخ الاكتشاف (المنظومة)</dt><dd>{{ article.discovered_at.strftime('%Y-%m-%d %H:%M') }}</dd>
+        <dt>تاريخ النشر</dt><dd>{{ article.published_at | cairo }} <span class="small muted">بتوقيت القاهرة</span>
+          {% if article.published_source == 'feed' %}<div class="small muted" style="margin-top:4px">تعذّر قراءة صفحة الخبر للتحقق من التاريخ؛ القيمة المعروضة هي ما ورد في تغذية الموقع وقد تختلف عن صفحة المصدر.</div>
+          {% elif article.published_source in ('json-ld', 'meta', 'time-tag', 'visible') %}<div class="small muted" style="margin-top:4px">مأخوذ من صفحة الخبر نفسها.</div>{% endif %}</dd>
         <dt>المصدر</dt><dd>{{ article.outlet_name or 'غير متاح' }}</dd>
         <dt>الرابط</dt><dd style="word-break:break-all"><a href="{{ article.url }}" target="_blank" rel="noopener nofollow">{{ article.url }}</a>
           {% if article.link_is_aggregator %}<span class="chip">رابط عبر محرك بحث إخباري</span>{% endif %}</dd>
@@ -93,8 +94,7 @@
     <div class="news-body">
       <a class="news-title" href="/news/{{ other.id }}">{{ other.title }}</a>
       <div class="meta"><span>{{ other.outlet_name }}</span>
-        <span>نشر: {{ other.published_at.strftime('%Y-%m-%d %H:%M') if other.published_at else 'غير متاح' }}</span>
-        <span>اكتُشف: {{ other.discovered_at.strftime('%Y-%m-%d %H:%M') }}</span></div>
+        <span>تاريخ النشر: {{ other.published_at | cairo }}</span></div>
     </div>
     <div class="news-side">{{ m.importance_badge(other.importance, importance_labels) }}</div>
   </div>

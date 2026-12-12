@@ -53,7 +53,7 @@ def get_db() -> Iterator[Session]:
 def _set_timezone(dbapi_connection, _record):  # pragma: no cover - driver hook
     try:
         with dbapi_connection.cursor() as cur:
-            cur.execute("SET TIME ZONE 'Africa/Cairo'")
+            cur.execute("SET TIME ZONE 'UTC'")
     except Exception:
         pass
 
@@ -72,6 +72,12 @@ def init_db() -> None:
         ),
         ("CREATE INDEX IF NOT EXISTS ix_articles_discovered_at ON articles (discovered_at DESC)", "فهرس تاريخ الاكتشاف"),
         ("CREATE INDEX IF NOT EXISTS ix_articles_published_at ON articles (published_at DESC)", "فهرس تاريخ النشر"),
+        # publication-date provenance (added when the date source moved from the
+        # feed to the article page itself)
+        ("ALTER TABLE articles ADD COLUMN IF NOT EXISTS published_source VARCHAR(20) NOT NULL DEFAULT ''", "عمود مصدر تاريخ النشر"),
+        ("ALTER TABLE articles ADD COLUMN IF NOT EXISTS published_raw VARCHAR(120)", "عمود القيمة الخام لتاريخ النشر"),
+        ("ALTER TABLE articles ADD COLUMN IF NOT EXISTS feed_published_at TIMESTAMPTZ", "عمود تاريخ التغذية"),
+        ("ALTER TABLE articles ADD COLUMN IF NOT EXISTS published_checked_at TIMESTAMPTZ", "عمود وقت التحقق من التاريخ"),
     ]
     optional = [
         # Present on managed PostgreSQL; skipped when the server was built
