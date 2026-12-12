@@ -68,10 +68,9 @@ def _period_bounds(period: str, tz: dt.tzinfo = CAIRO_TZ) -> tuple[Optional[dt.d
 
 
 def build_statement(params: SearchParams):
-    # the live feed never contains archived (older than the live window) items
-    stmt = select(Article).where(Article.is_duplicate.is_(False), Article.is_archived.is_(False))
+    stmt = select(Article).where(Article.is_duplicate.is_(False))
     if params.include_duplicates:
-        stmt = select(Article).where(Article.is_archived.is_(False))
+        stmt = select(Article)
 
     start, _ = _period_bounds(params.period)
     if start:

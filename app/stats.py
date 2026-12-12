@@ -41,7 +41,7 @@ def _category_condition(slugs: set[str]):
 
 
 def _base():
-    return select(func.count()).select_from(Article).where(Article.is_duplicate.is_(False), Article.is_archived.is_(False))
+    return select(func.count()).select_from(Article).where(Article.is_duplicate.is_(False))
 
 
 def headline_counts(session: Session) -> dict:
@@ -54,11 +54,7 @@ def headline_counts(session: Session) -> dict:
     drowning = session.scalar(_base().where(_category_condition(DROWNING_SLUGS))) or 0
     violations = session.scalar(_base().where(_category_condition(VIOLATION_SLUGS))) or 0
     lakes = session.scalar(_base().where(_category_condition(LAKE_SLUGS))) or 0
-    incidents = session.scalar(
-        select(func.count()).select_from(Article).where(
-            Article.incident_id.is_not(None), Article.is_duplicate.is_(False), Article.is_archived.is_(False)
-        )
-    ) or 0
+    incidents = session.scalar(select(func.count()).select_from(Article).where(Article.incident_id.is_not(None), Article.is_duplicate.is_(False))) or 0
     pending = session.scalar(_base().where(Article.review_state == "pending")) or 0
     sources_active = session.scalar(select(func.count()).select_from(Source).where(Source.is_active.is_(True), Source.consecutive_failures == 0)) or 0
     sources_down = session.scalar(select(func.count()).select_from(Source).where(Source.is_active.is_(True), Source.consecutive_failures > 0)) or 0
@@ -126,7 +122,7 @@ def by_governorate(session: Session, limit: int = 8) -> list[dict]:
 def by_type(session: Session, limit: int = 8) -> list[dict]:
     rows = session.execute(
         select(Article.incident_type, func.count())
-        .where(Article.is_duplicate.is_(False), Article.is_archived.is_(False))
+        .where(Article.is_duplicate.is_(False))
         .group_by(Article.incident_type)
         .order_by(func.count().desc())
         .limit(limit)
@@ -138,7 +134,7 @@ def daily_counts(session: Session, days: int = 14) -> list[dict]:
     start = cairo_day_start(days - 1)
     rows = session.execute(
         select(func.date_trunc("day", Article.published_at).label("day"), func.count())
-        .where(Article.is_duplicate.is_(False), Article.is_archived.is_(False), Article.published_at >= start)
+        .where(Article.is_duplicate.is_(False), Article.published_at >= start)
         .group_by("day")
         .order_by("day")
     ).all()
@@ -164,7 +160,7 @@ def top_keywords(session: Session, limit: int = 8) -> list[dict]:
 def top_sources(session: Session, limit: int = 8) -> list[dict]:
     rows = session.execute(
         select(Article.outlet_name, func.count())
-        .where(Article.is_duplicate.is_(False), Article.is_archived.is_(False), Article.outlet_name != "")
+        .where(Article.is_duplicate.is_(False), Article.outlet_name != "")
         .group_by(Article.outlet_name)
         .order_by(func.count().desc())
         .limit(limit)
@@ -173,7 +169,7 @@ def top_sources(session: Session, limit: int = 8) -> list[dict]:
 
 
 def recent_articles(session: Session, limit: int = 8, importance: Optional[str] = None) -> list[Article]:
-    stmt = select(Article).where(Article.is_duplicate.is_(False), Article.is_archived.is_(False))
+    stmt = select(Article).where(Article.is_duplicate.is_(False))
     if importance:
         stmt = stmt.where(Article.importance == importance)
     stmt = stmt.order_by(Article.published_at.desc().nullslast()).limit(limit)

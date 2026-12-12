@@ -151,40 +151,11 @@ def cmd_backfill_dates(args) -> None:
             session.commit()
     finally:
         fetcher.close()
-    with SessionLocal() as session:
-        moved, hours = archive_old_articles(session, settings.max_article_age_hours)
-        session.commit()
     print(f"تم فحص {done} خبرًا، تغيّر تاريخ {updated}.")
-    print(f"تم نقل {moved} خبرًا أقدم من {hours} ساعة إلى الأرشيف (خارج العرض الحي).")
     print(f"مصادر التاريخ: {sources}")
     if failed:
         top = sorted(failed.items(), key=lambda item: -item[1])[:12]
         print(f"تعذّر قراءة صفحة الخبر في {sum(failed.values())} خبرًا ({len(failed)} نطاقًا): {top}")
-
-
-def archive_old_articles(session, hours: int) -> tuple[int, int]:
-    """Move articles published outside the live window into the archive."""
-    from .models import Article
-
-    cutoff = dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=hours)
-    stale = list(
-        session.scalars(
-            select(Article).where(Article.is_archived.is_(False), Article.published_at.is_not(None), Article.published_at < cutoff)
-        )
-    )
-    for article in stale:
-        article.is_archived = True
-    return len(stale), hours
-
-
-def cmd_prune_old(args) -> None:
-    """Archive everything older than the live window (default: settings value)."""
-    init_db()
-    hours = args.hours or settings.max_article_age_hours
-    with SessionLocal() as session:
-        moved, hours = archive_old_articles(session, hours)
-        session.commit()
-    print(f"تم نقل {moved} خبرًا أقدم من {hours} ساعة إلى الأرشيف (خارج العرض الحي).")
 
 
 def cmd_backup(args) -> None:
@@ -238,10 +209,6 @@ def main(argv: list[str] | None = None) -> None:
 
     sub.add_parser("run-cycle", help="تشغيل دورة رصد واحدة الآن").set_defaults(func=cmd_run_cycle)
     sub.add_parser("reclassify", help="إعادة تصنيف الأخبار المخزنة بعد تعديل القواعد").set_defaults(func=cmd_reclassify)
-    prune = sub.add_parser("prune-old", help="نقل الأخبار الأقدم من نافذة العرض إلى الأرشيف")
-    prune.add_argument("--hours", type=int, default=0)
-    prune.set_defaults(func=cmd_prune_old)
-
     backfill = sub.add_parser("backfill-dates", help="إعادة قراءة تاريخ النشر من صفحة كل خبر")
     backfill.add_argument("--limit", type=int, default=0)
     backfill.add_argument("--force", action="store_true")

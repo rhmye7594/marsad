@@ -241,10 +241,6 @@ class Article(Base):
     #: When the platform first saw the item. Stored for internal use (dedup,
     #: run statistics); it is not shown as a publication date.
     discovered_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
-    #: True when the article is older than the live window (see
-    #: ``settings.max_article_age_hours``). Archived rows stay in the database
-    #: but are kept out of the feed, the counters and the alerts.
-    is_archived: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, index=True)
 
     incident_type: Mapped[str] = mapped_column(String(60), default="other", index=True)
     categories: Mapped[Optional[list]] = mapped_column(JSONB, default=list)
