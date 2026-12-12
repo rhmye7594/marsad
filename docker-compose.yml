@@ -1,0 +1,41 @@
+# تشغيل كامل على جهاز واحد: التطبيق + قاعدة البيانات + المجدول داخل العملية نفسها
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: marsad
+      POSTGRES_USER: marsad
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
+      TZ: Africa/Cairo
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U marsad -d marsad"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg2://marsad:${POSTGRES_PASSWORD:-change-me}@db:5432/marsad
+      SECRET_KEY: ${SECRET_KEY:-change-me-too}
+      BASE_URL: ${BASE_URL:-http://localhost:8000}
+      INGEST_INTERVAL_SECONDS: ${INGEST_INTERVAL_SECONDS:-900}
+      INGEST_ON_STARTUP: "true"
+      CRAWLER_USER_AGENT: ${CRAWLER_USER_AGENT:-MarsadBot/1.0 (+monitoring of public news; contact: admin@example.org)}
+      HOST_MIN_DELAY_SECONDS: "3"
+      TZ: Africa/Cairo
+    ports:
+      - "8000:8000"
+    volumes:
+      - app_data:/app/data
+
+volumes:
+  db_data:
+  app_data:

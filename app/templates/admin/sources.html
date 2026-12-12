@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}المصادر الإخبارية — {{ app_name }}{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>المصادر الإخبارية</h1>
+<div class="sub">آخر تحديث لكل مصدر وحالته — المصدر المتعثر لا يوقف بقية الرصد</div></div>
+<div style="display:flex;gap:8px">
+  <form method="post" action="/admin/monitor-toggle"><button class="btn ghost sm" type="submit">{{ 'إيقاف الرصد' if engine.enabled else 'تشغيل الرصد' }}</button></form>
+  {% if user.is_admin %}<form method="post" action="/admin/run-cycle"><button class="btn gold sm" type="submit">تشغيل دورة رصد الآن</button></form>{% endif %}
+</div></div>
+{% if engine.last_cycle_at %}<div class="alert info">آخر دورة: {{ engine.last_cycle_at[:16].replace('T',' ') }} — مصادر: {{ engine.stats.get('sources_run', 0) }}، أخبار جديدة: {{ engine.stats.get('items_new', 0) }}، إشعارات: {{ engine.stats.get('notifications', 0) }}</div>{% endif %}
+<div class="card"><table>
+<thead><tr><th>المصدر</th><th>النوع</th><th>الحالة</th><th>آخر نجاح</th><th>آخر خطأ</th><th>إجمالي العناصر</th><th>تعديل</th></tr></thead>
+<tbody>
+{% for s in sources %}
+<tr><form method="post" action="/admin/sources/{{ s.id }}">
+  <td><input type="text" name="name" value="{{ s.name }}" style="min-width:170px">
+      <input type="text" name="url" value="{{ s.url }}" style="min-width:220px;margin-top:4px" dir="ltr"></td>
+  <td><select name="kind">
+    <option value="rss" {{ 'selected' if s.kind=='rss' }}>RSS</option>
+    <option value="google_news" {{ 'selected' if s.kind=='google_news' }}>Google News</option>
+    <option value="bing_news" {{ 'selected' if s.kind=='bing_news' }}>Bing News</option>
+  </select></td>
+  <td><span class="badge {{ 'ok' if s.status_label=='نشط' else ('pending' if s.status_label=='متعثر' else 'critical') }}">{{ s.status_label }}</span></td>
+  <td class="nowrap small">{{ s.last_success_at.strftime('%m-%d %H:%M') if s.last_success_at else '—' }}</td>
+  <td class="small muted" style="max-width:220px">{{ (s.last_error or '—')[:70] }}</td>
+  <td>{{ s.total_items }}</td>
+  <td><label class="small"><input type="checkbox" name="is_active" value="1" {{ 'checked' if s.is_active }}> مفعّل</label>
+      <button class="btn sm" type="submit">حفظ</button></td>
+</form></tr>
+{% endfor %}
+</tbody></table></div>
+<div class="grid grid-2" style="margin-top:16px">
+<div class="card"><div class="card-head"><h2>إضافة مصدر</h2></div><div class="card-body">
+  <form method="post" action="/admin/sources">
+    <div class="field"><label>الاسم</label><input type="text" name="name" required></div>
+    <div class="field"><label>الرابط أو قالب البحث (استخدم {q} لمحركات البحث)</label><input type="text" name="url" dir="ltr" required></div>
+    <div class="form-row">
+      <div class="field"><label>النوع</label><select name="kind"><option value="rss">RSS</option><option value="google_news">Google News</option><option value="bing_news">Bing News</option></select></div>
+      <div class="field"><label>النطاق</label><input type="text" name="outlet_domain" dir="ltr"></div>
+    </div>
+    <div class="field"><label>ملاحظات</label><input type="text" name="notes"></div>
+    <button class="btn gold" type="submit">إضافة المصدر</button>
+  </form>
+</div></div>
+<div class="card"><div class="card-head"><h2>آخر عمليات الجلب</h2></div><div class="card-body" style="padding:0">
+<table><thead><tr><th>المصدر</th><th>النتيجة</th><th>العناصر</th><th>الوقت</th></tr></thead><tbody>
+{% for r in runs %}<tr><td>{{ r.source_id }}</td><td>{{ 'ناجح' if r.ok else 'فاشل' }}</td><td>{{ r.items_found }}</td>
+<td class="nowrap small">{{ r.started_at.strftime('%m-%d %H:%M') }}</td></tr>
+{% else %}<tr><td colspan="4" class="empty">لا توجد عمليات بعد.</td></tr>{% endfor %}
+</tbody></table></div></div>
+</div>
+{% endblock %}

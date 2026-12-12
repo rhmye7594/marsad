@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}الكلمات المفتاحية — {{ app_name }}{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>الكلمات المفتاحية</h1>
+<div class="sub">{{ keywords|length }} كلمة — التعديل هنا يؤثر على الرصد التالي دون تغيير الكود</div></div></div>
+<div class="grid grid-2">
+<div class="card"><div class="card-head"><h2>إضافة كلمة مفتاحية</h2></div><div class="card-body">
+  <form method="post" action="/admin/keywords">
+    <div class="field"><label>الكلمة أو العبارة</label><input type="text" name="term" required placeholder="مثال: الإنقاذ النهري"></div>
+    <div class="field"><label>المرادفات (مفصولة بفاصلة)</label><input type="text" name="synonyms" placeholder="غريق، غرقى، انتشال جثة"></div>
+    <div class="form-row">
+      <div class="field"><label>التصنيف المرتبط</label>
+        <select name="category_hint"><option value="">بدون</option>
+        {% for c in category_names.items() %}<option value="{{ c[0] }}">{{ c[1] }}</option>{% endfor %}</select></div>
+      <div class="field"><label>الوزن (0.1 - 3.0)</label><input type="number" name="weight" value="1.0" step="0.1" min="0.1" max="3"></div>
+    </div>
+    <button class="btn gold" type="submit">إضافة</button>
+  </form>
+</div></div>
+<div class="card"><div class="card-head"><h2>توزيع الكلمات</h2></div><div class="card-body">
+  <p class="small muted">الكلمات المفعّلة تُستخدم في كل دورة رصد. تعطيل كلمة يوقف أثرها فورًا مع الاحتفاظ بسجلها.</p>
+</div></div>
+</div>
+<div class="card" style="margin-top:16px"><table>
+<thead><tr><th>الكلمة</th><th>المرادفات</th><th>التصنيف</th><th>الوزن</th><th>مرات المطابقة</th><th>الحالة</th><th>تعديل</th></tr></thead>
+<tbody>
+{% for kw in keywords %}
+<tr>
+<form method="post" action="/admin/keywords/{{ kw.id }}">
+  <td><input type="text" name="term" value="{{ kw.term }}" style="min-width:150px"></td>
+  <td><input type="text" name="synonyms" value="{{ (kw.synonyms or [])|join(', ') }}" style="min-width:180px"></td>
+  <td><select name="category_hint"><option value="">بدون</option>
+    {% for slug, name in category_names.items() %}<option value="{{ slug }}" {{ 'selected' if kw.category_hint==slug }}>{{ name }}</option>{% endfor %}
+  </select></td>
+  <td><input type="number" name="weight" value="{{ kw.weight }}" step="0.1" min="0.1" max="3" style="width:80px"></td>
+  <td>{{ kw.hits }}</td>
+  <td><label class="small"><input type="checkbox" name="is_active" value="1" {{ 'checked' if kw.is_active }}> مفعّلة</label></td>
+  <td><button class="btn sm" type="submit">حفظ</button></td>
+</form>
+</tr>
+{% endfor %}
+</tbody></table></div>
+{% endblock %}

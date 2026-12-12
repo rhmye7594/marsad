@@ -1,0 +1,16 @@
+<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>تفعيل الحساب — {{ app_name }}</title>
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/css/app.css"></head><body>
+<div class="auth-wrap"><div class="auth-card">
+  <div class="brand-mark">رصد</div>
+  <h1 style="text-align:center">تفعيل البريد الإلكتروني</h1>
+  {% if error %}<div class="alert error">{{ error }}</div>{% else %}
+  <p>أرسلنا رابط تفعيل إلى <strong>{{ email }}</strong>. افتح الرابط لتفعيل الحساب.</p>
+  {% if not mail_enabled %}
+  <div class="alert info">لم يتم إعداد خادم البريد على هذه النسخة، لذلك يظهر رابط التفعيل هنا مباشرة:</div>
+  {% if verification_link %}<p style="word-break:break-all"><a href="{{ verification_link }}">{{ verification_link }}</a></p>{% endif %}
+  {% endif %}
+  {% endif %}
+  <p style="text-align:center"><a href="/login">العودة لتسجيل الدخول</a></p>
+</div></div></body></html>

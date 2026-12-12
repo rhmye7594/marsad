@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}المستخدمون والسجل — {{ app_name }}{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>المستخدمون والصلاحيات</h1><div class="sub">الأدوار: مدير النظام، مشرف، مستخدم</div></div></div>
+<div class="card"><table>
+<thead><tr><th>البريد</th><th>الاسم</th><th>الدور</th><th>مفعّل</th><th>البريد مؤكد</th><th>آخر دخول</th><th>تعديل</th></tr></thead><tbody>
+{% for u in users %}
+<tr><form method="post" action="/admin/users/{{ u.id }}">
+  <td>{{ u.email }}</td><td>{{ u.full_name or '—' }}</td>
+  <td><select name="role">
+    <option value="user" {{ 'selected' if u.role=='user' }}>مستخدم</option>
+    <option value="supervisor" {{ 'selected' if u.role=='supervisor' }}>مشرف</option>
+    <option value="super_admin" {{ 'selected' if u.role=='super_admin' }}>مدير النظام</option></select></td>
+  <td><input type="checkbox" name="is_active" value="1" {{ 'checked' if u.is_active }}></td>
+  <td>{{ 'نعم' if u.email_verified else 'لا' }}</td>
+  <td class="small nowrap">{{ u.last_login_at.strftime('%m-%d %H:%M') if u.last_login_at else '—' }}</td>
+  <td><button class="btn sm" type="submit">حفظ</button></td>
+</form></tr>
+{% endfor %}
+</tbody></table></div>
+<div class="grid grid-2" style="margin-top:16px">
+<div class="card"><div class="card-head"><h2>إضافة مستخدم</h2></div><div class="card-body">
+<form method="post" action="/admin/users">
+  <div class="field"><label>البريد الإلكتروني</label><input type="email" name="email" required></div>
+  <div class="field"><label>الاسم</label><input type="text" name="full_name"></div>
+  <div class="field"><label>كلمة المرور</label><input type="password" name="password" required></div>
+  <div class="field"><label>الدور</label><select name="role"><option value="user">مستخدم</option><option value="supervisor">مشرف</option><option value="super_admin">مدير النظام</option></select></div>
+  <button class="btn gold" type="submit">إنشاء</button>
+</form></div></div>
+<div class="card"><div class="card-head"><h2>سجل النشاط</h2></div><div class="card-body" style="padding:0;max-height:420px;overflow:auto">
+<table><tbody>
+{% for a in audit %}<tr><td class="small nowrap">{{ a.created_at.strftime('%m-%d %H:%M') }}</td>
+<td class="small">{{ a.actor_email or '—' }}</td><td class="small">{{ a.action }}</td>
+<td class="small muted">{{ a.detail[:60] }}</td></tr>
+{% else %}<tr><td class="empty">لا يوجد سجل بعد.</td></tr>{% endfor %}
+</tbody></table></div></div>
+</div>
+{% endblock %}

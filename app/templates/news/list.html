@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% import "macros.html" as m with context %}
+{% block title %}{{ title }} — {{ app_name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{{ title }}</h1>
+    <div class="sub">{{ total }} نتيجة{% if params.q %} عن «{{ params.q }}»{% endif %} — كل خبر مرتبط بمصدره الأصلي وتاريخ نشره</div>
+  </div>
+  {% if params.period != 'all' or params.q or params.category or params.governorate or params.importance %}
+  <a class="btn ghost sm" href="{{ request.url.path }}">إلغاء الفلاتر</a>
+  {% endif %}
+</div>
+
+<form class="card" method="get" action="{{ request.url.path }}" style="padding:14px 16px;margin-bottom:16px">
+  <div class="filters">
+    <div><label>بحث</label><input type="text" name="q" value="{{ params.q }}" placeholder="عنوان، محتوى، مكان…"></div>
+    <div><label>الفترة</label>
+      <select name="period">
+        {% for key, value in periods.items() %}
+        <option value="{{ key }}" {{ 'selected' if params.period==key }}>{{ value[0] }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div><label>من تاريخ</label><input type="date" name="date_from" value="{{ params.date_from or '' }}"></div>
+    <div><label>إلى تاريخ</label><input type="date" name="date_to" value="{{ params.date_to or '' }}"></div>
+    <div><label>نوع الواقعة</label>
+      <select name="incident_type">
+        <option value="">الكل</option>
+        {% for t in incident_types %}<option value="{{ t.slug }}" {{ 'selected' if params.incident_type==t.slug }}>{{ t.name_ar }}</option>{% endfor %}
+      </select>
+    </div>
+    <div><label>المحافظة</label>
+      <select name="governorate">
+        <option value="">الكل</option>
+        {% for g in governorates %}<option value="{{ g }}" {{ 'selected' if params.governorate==g }}>{{ g }}</option>{% endfor %}
+      </select>
+    </div>
+    <div><label>المصدر</label>
+      <select name="source_id">
+        <option value="">الكل</option>
+        {% for s in sources %}<option value="{{ s.id }}" {{ 'selected' if params.source_id==s.id }}>{{ s.name }}</option>{% endfor %}
+      </select>
+    </div>
+    <div><label>الأهمية</label>
+      <select name="importance">
+        <option value="">الكل</option>
+        {% for key, label in importance_labels.items() %}<option value="{{ key }}" {{ 'selected' if params.importance==key }}>{{ label }}</option>{% endfor %}
+      </select>
+    </div>
+    <div><label>حالة المراجعة</label>
+      <select name="review_state">
+        <option value="">الكل</option>
+        {% for key, label in review_labels.items() %}<option value="{{ key }}" {{ 'selected' if params.review_state==key }}>{{ label }}</option>{% endfor %}
+      </select>
+    </div>
+    <div><label>الترتيب</label>
+      <select name="sort">
+        <option value="discovered" {{ 'selected' if params.sort=='discovered' }}>الأحدث اكتشافًا</option>
+        <option value="published" {{ 'selected' if params.sort=='published' }}>الأحدث نشرًا</option>
+        <option value="importance" {{ 'selected' if params.sort=='importance' }}>الأعلى أهمية</option>
+      </select>
+    </div>
+    <div style="display:flex;align-items:flex-end"><button class="btn gold" type="submit" style="width:100%">تطبيق</button></div>
+  </div>
+</form>
+
+<div class="card">
+  {% for article in articles %}
+    {{ m.news_card(article, states.get(article.id)) }}
+  {% else %}
+    <p class="empty">لا توجد نتائج مطابقة. جرّب توسيع الفترة أو إزالة بعض الفلاتر.</p>
+  {% endfor %}
+</div>
+
+{% if pages > 1 %}
+<div class="pagination">
+  {% for p in range(1, pages + 1) %}
+    {% if p == page %}<span class="current">{{ p }}</span>
+    {% else %}<a href="?{{ base_query }}{% if base_query %}&{% endif %}page={{ p }}">{{ p }}</a>{% endif %}
+  {% endfor %}
+</div>
+{% endif %}
+{% endblock %}

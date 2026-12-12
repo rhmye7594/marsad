@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}{{ app_name }}{% endblock %}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/css/app.css">
+<link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
+{% block head %}{% endblock %}
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark">رصد</div>
+      <div class="brand-text">
+        <strong>منظومة الرصد البيئي والنهري</strong>
+        <span>شرطة البيئة والمسطحات المائية</span>
+      </div>
+    </div>
+    <nav class="nav">
+      <a href="/" class="{{ 'active' if active_page=='dashboard' }}">لوحة التحكم</a>
+      <a href="/news" class="{{ 'active' if active_page=='news' }}">جميع الأخبار</a>
+      <a href="/urgent" class="{{ 'active' if active_page=='urgent' }}">الحوادث العاجلة</a>
+      <a href="/drowning" class="{{ 'active' if active_page=='drowning' }}">الإنقاذ النهري والغرق</a>
+      <a href="/violations" class="{{ 'active' if active_page=='violations' }}">التعديات والمخالفات</a>
+      <a href="/lakes" class="{{ 'active' if active_page=='lakes' }}">أخبار البحيرات</a>
+      <a href="/incidents" class="{{ 'active' if active_page=='incidents' }}">الوقائع المجمّعة</a>
+      <div class="nav-group">المتابعة</div>
+      <a href="/notifications" class="{{ 'active' if active_page=='notifications' }}">الإشعارات
+        {% if unread_count %}<span class="badge-count">{{ unread_count }}</span>{% endif %}</a>
+      <a href="/saved" class="{{ 'active' if active_page=='saved' }}">الأخبار المحفوظة</a>
+      <a href="/history" class="{{ 'active' if active_page=='history' }}">سجل البحث</a>
+      {% if user and user.can_review %}
+      <div class="nav-group">الإدارة</div>
+      <a href="/admin/review" class="{{ 'active' if active_page=='review' }}">مراجعة الأخبار</a>
+      <a href="/admin/keywords" class="{{ 'active' if active_page=='keywords' }}">الكلمات المفتاحية</a>
+      <a href="/admin/sources" class="{{ 'active' if active_page=='sources' }}">المصادر الإخبارية</a>
+      {% endif %}
+      {% if user and user.is_admin %}
+      <a href="/admin/users" class="{{ 'active' if active_page=='users' }}">المستخدمون والسجل</a>
+      {% endif %}
+      <div class="nav-group">الحساب</div>
+      <a href="/account" class="{{ 'active' if active_page=='account' }}">الإعدادات والحساب</a>
+    </nav>
+  </aside>
+
+  <div class="main">
+    <div class="mobile-bar">
+      <a href="/">الرئيسية</a><a href="/news">الأخبار</a><a href="/urgent">عاجل</a>
+      <a href="/lakes">البحيرات</a><a href="/notifications">الإشعارات</a><a href="/account">الحساب</a>
+    </div>
+    <header class="topbar">
+      <form class="search-inline" action="/news" method="get">
+        <input type="text" name="q" placeholder="ابحث في العناوين والمحتوى والمصادر…" value="{{ request.query_params.get('q','') }}">
+        <button class="btn" type="submit">بحث</button>
+      </form>
+      <div class="topbar-actions">
+        <a class="icon-btn" href="/notifications" title="الإشعارات">🔔
+          {% if unread_count %}<span class="dot">{{ unread_count }}</span>{% endif %}</a>
+        <div class="user-chip">
+          <div class="avatar">{{ (user.full_name or user.email)[:1] }}</div>
+          <div>
+            <div style="font-weight:700">{{ user.full_name or user.email.split('@')[0] }}</div>
+            <div class="small muted">{{ user.role_label }}</div>
+          </div>
+        </div>
+        <form method="post" action="/logout" class="inline-form">
+          <button class="btn ghost sm" type="submit">خروج</button>
+        </form>
+      </div>
+    </header>
+    <main class="content">
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+<script src="/static/js/app.js"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

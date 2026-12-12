@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}الإعدادات والحساب — {{ app_name }}{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>الإعدادات والحساب</h1><div class="sub">{{ user.email }} — {{ user.role_label }}</div></div></div>
+{% if error %}<div class="alert error">{{ error }}</div>{% endif %}
+{% if saved_flag %}<div class="alert ok">تم حفظ التغييرات.</div>{% endif %}
+<div class="grid grid-2">
+  <div class="card"><div class="card-head"><h2>بيانات الحساب وإعدادات الإشعارات</h2></div>
+  <div class="card-body">
+    <form method="post" action="/account/profile">
+      <div class="field"><label>الاسم الكامل</label><input type="text" name="full_name" value="{{ user.full_name }}"></div>
+      <div class="field"><label>مستويات التنبيه</label>
+        <label><input type="checkbox" name="notify_critical" value="1" {{ 'checked' if user.notify_critical }}> عاجل جدًا (غرق، وفيات، انقلاب مراكب)</label>
+        <label><input type="checkbox" name="notify_urgent" value="1" {{ 'checked' if user.notify_urgent }}> عاجل (إنقاذ، ضبطيات، مخالفات)</label>
+        <label><input type="checkbox" name="notify_normal" value="1" {{ 'checked' if user.notify_normal }}> عادي (أخبار وأنشطة)</label>
+      </div>
+      <div class="field"><label>قنوات الإشعار</label>
+        <label><input type="checkbox" name="notify_push" value="1" {{ 'checked' if user.notify_push }}> إشعارات المتصفح</label>
+        <label><input type="checkbox" name="notify_email" value="1" {{ 'checked' if user.notify_email }}> البريد الإلكتروني</label>
+      </div>
+      <div class="field"><label>تصنيفات مفضلة (اتركها فارغة لاستقبال كل التصنيفات)</label>
+        <select name="categories" multiple size="6">
+          {% for c in categories %}<option value="{{ c.slug }}" {{ 'selected' if c.slug in (user.notify_categories or []) }}>{{ c.name_ar }}</option>{% endfor %}
+        </select>
+      </div>
+      <button class="btn gold" type="submit">حفظ الإعدادات</button>
+    </form>
+  </div></div>
+  <div>
+    <div class="card"><div class="card-head"><h2>تغيير كلمة المرور</h2></div><div class="card-body">
+      <form method="post" action="/account/password">
+        <div class="field"><label>كلمة المرور الحالية</label><input type="password" name="current_password" required></div>
+        <div class="field"><label>كلمة المرور الجديدة</label><input type="password" name="password" required></div>
+        <div class="field"><label>تأكيد كلمة المرور</label><input type="password" name="password2" required></div>
+        <button class="btn" type="submit">تغيير كلمة المرور</button>
+      </form></div></div>
+    <div class="card" style="margin-top:16px"><div class="card-head"><h2>تغيير البريد الإلكتروني</h2></div><div class="card-body">
+      <form method="post" action="/account/email">
+        <div class="field"><label>البريد الجديد</label><input type="email" name="new_email" required></div>
+        <div class="field"><label>كلمة المرور</label><input type="password" name="password" required></div>
+        <button class="btn ghost" type="submit">إرسال رابط التأكيد</button>
+      </form>
+      <p class="small muted" style="margin-top:8px">يُفعّل البريد الجديد بعد فتح رابط التأكيد المرسل إليه.</p></div></div>
+    <div class="card" style="margin-top:16px"><div class="card-head"><h2>الجلسات النشطة</h2></div><div class="card-body">
+      <table><tbody>
+      {% for s in sessions %}<tr><td class="small">{{ s.created_at.strftime('%Y-%m-%d %H:%M') }}</td><td class="small muted">{{ s.ip or '—' }}</td></tr>
+      {% else %}<tr><td class="empty">لا توجد جلسات أخرى.</td></tr>{% endfor %}
+      </tbody></table></div></div>
+  </div>
+</div>
+{% endblock %}

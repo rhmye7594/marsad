@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% import "macros.html" as m with context %}
+{% block title %}مراجعة الأخبار — {{ app_name }}{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>مراجعة الأخبار</h1>
+<div class="sub">الأخبار الأقل ثقة أولًا — التصنيف قابل للتصحيح، والقرار يُسجَّل في سجل النشاط</div></div></div>
+<div class="card">
+{% for a in articles %}
+<div class="news-item"><div class="news-body">
+  <a class="news-title" href="/news/{{ a.id }}">{{ a.title }}</a>
+  <div class="meta"><span>{{ m.importance_badge(a.importance, importance_labels) }}</span>
+    <span>الثقة: {{ (a.confidence*100)|round(0)|int }}%</span>
+    <span>{{ type_labels.get(a.incident_type, a.incident_type) }}</span>
+    <span>{{ a.governorate or 'غير متاح' }}</span>
+    <span>{{ a.outlet_name }}</span>
+    <span>{{ a.review_state }}</span></div>
+</div>
+<div class="news-side">
+  <form method="post" action="/admin/review/{{ a.id }}" style="display:flex;flex-direction:column;gap:6px;min-width:170px">
+    <select name="category"><option value="">بدون إضافة تصنيف</option>
+      {% for c in categories %}<option value="{{ c.slug }}">{{ c.name_ar }}</option>{% endfor %}</select>
+    <div style="display:flex;gap:6px">
+      <button class="btn sm gold" name="decision" value="verified" type="submit">اعتماد</button>
+      <button class="btn sm danger" name="decision" value="rejected" type="submit">رفض</button>
+    </div>
+  </form>
+</div></div>
+{% else %}<p class="empty">لا توجد أخبار بانتظار المراجعة.</p>{% endfor %}
+</div>
+{% endblock %}

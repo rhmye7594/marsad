@@ -1,0 +1,21 @@
+<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>تسجيل الدخول — {{ app_name }}</title>
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/css/app.css"></head><body>
+<div class="auth-wrap"><div class="auth-card">
+  <div class="brand-mark">رصد</div>
+  <h1 style="text-align:center">منظومة الرصد البيئي والنهري</h1>
+  <p class="muted small" style="text-align:center;margin-bottom:18px">شرطة البيئة والمسطحات المائية — جمهورية مصر العربية</p>
+  {% if error %}<div class="alert error">{{ error }}</div>{% endif %}
+  {% if request.query_params.get('verified') %}<div class="alert ok">تم تفعيل حسابك، يمكنك الدخول الآن.</div>{% endif %}
+  {% if request.query_params.get('reset') %}<div class="alert ok">تم تغيير كلمة المرور. سجّل الدخول بكلمة المرور الجديدة.</div>{% endif %}
+  <form method="post" action="/login">
+    <input type="hidden" name="next" value="{{ next or '/' }}">
+    <div class="field"><label>البريد الإلكتروني</label><input type="email" name="email" required autofocus></div>
+    <div class="field"><label>كلمة المرور</label><input type="password" name="password" required></div>
+    <button class="btn gold" type="submit" style="width:100%">دخول</button>
+  </form>
+  <div style="display:flex;justify-content:space-between;margin-top:14px" class="small">
+    <a href="/forgot">نسيت كلمة المرور؟</a><a href="/register">إنشاء حساب</a>
+  </div>
+</div></div></body></html>

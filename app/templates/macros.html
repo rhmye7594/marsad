@@ -1,0 +1,79 @@
+{% macro importance_badge(level, labels) -%}
+<span class="badge {{ level }}">{{ labels.get(level, level) }}</span>
+{%- endmacro %}
+
+{% macro bar_chart(items, empty_text='لا توجد بيانات بعد') -%}
+{% if items %}
+{% set max = items | map(attribute='value') | max %}
+<div class="chart">
+  {% for item in items %}
+  <div class="chart-row">
+    <span class="chart-label" title="{{ item.label }}">{{ item.label }}</span>
+    <div class="chart-track">
+      <div class="chart-bar" style="width: {{ (item.value / (max or 1) * 100) | round(1) }}%"><span>{{ item.value }}</span></div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<p class="empty">{{ empty_text }}</p>
+{% endif %}
+{%- endmacro %}
+
+{% macro sparkline(points, label='') -%}
+{% if points %}
+{% set max = points | map(attribute='value') | max %}
+{% set max = max if max > 0 else 1 %}
+{% set n = points | length %}
+<svg class="spark" viewBox="0 0 600 130" preserveAspectRatio="none" role="img" aria-label="{{ label }}">
+  <defs>
+    <linearGradient id="goldfill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#c8a24a" stop-opacity=".55"/>
+      <stop offset="100%" stop-color="#c8a24a" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <line class="axis" x1="0" y1="118" x2="600" y2="118"/>
+  {% set coords = [] %}
+  {% for p in points %}
+    {% set x = (loop.index0 * (600 / (n - 1 if n > 1 else 1))) | round(1) %}
+    {% set y = (112 - (p.value / max * 96)) | round(1) %}
+    {% set _ = coords.append(x ~ ',' ~ y) %}
+  {% endfor %}
+  <polygon class="area" points="0,118 {{ coords | join(' ') }} 600,118"/>
+  <polyline points="{{ coords | join(' ') }}"/>
+  {% for p in points %}
+    {% set x = (loop.index0 * (600 / (n - 1 if n > 1 else 1))) | round(1) %}
+    {% set y = (112 - (p.value / max * 96)) | round(1) %}
+    <circle cx="{{ x }}" cy="{{ y }}" r="3.2"><title>{{ p.label }}: {{ p.value }}</title></circle>
+    {% if loop.index0 % 2 == 0 or loop.last %}
+    <text x="{{ x }}" y="129" text-anchor="middle">{{ p.label }}</text>
+    {% endif %}
+  {% endfor %}
+</svg>
+{% endif %}
+{%- endmacro %}
+
+{% macro news_card(article, state=None, importance_labels={}, type_labels={}) -%}
+<div class="news-item">
+  <div class="news-body">
+    <a class="news-title" href="/news/{{ article.id }}" target="_blank" rel="noopener">{{ article.title }}</a>
+    {% if article.summary %}<p class="news-summary">{{ article.summary[:230] }}{% if article.summary|length > 230 %}…{% endif %}</p>{% endif %}
+    <div class="meta">
+      <span>🏷️ {{ type_labels.get(article.incident_type, article.incident_type) }}</span>
+      <span>📍 {{ article.governorate or article.location_text or 'غير متاح' }}</span>
+      <span>🗞️ {{ article.outlet_name or 'غير متاح' }}</span>
+      <span>📅 نشر: {{ article.published_at.strftime('%Y-%m-%d %H:%M') if article.published_at else 'غير متاح' }}</span>
+      <span>⏱️ اكتُشف: {{ article.discovered_at.strftime('%Y-%m-%d %H:%M') }}</span>
+    </div>
+    <div style="margin-top:7px">
+      {% for slug in (article.categories or [])[:4] %}<span class="chip">{{ category_names.get(slug, slug) if category_names else slug }}</span>{% endfor %}
+    </div>
+  </div>
+  <div class="news-side">
+    {{ importance_badge(article.importance, importance_labels) }}
+    <span class="badge {{ article.review_state }}">{{ review_labels.get(article.review_state, article.review_state) if review_labels else article.review_state }}</span>
+    {% if state and state.is_saved %}<span class="badge ok">محفوظ</span>{% endif %}
+    <a class="btn sm ghost" href="/news/{{ article.id }}">التفاصيل</a>
+  </div>
+</div>
+{%- endmacro %}

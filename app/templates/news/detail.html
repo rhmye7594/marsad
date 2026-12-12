@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% import "macros.html" as m with context %}
+{% block title %}{{ article.title }} — {{ app_name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <a class="small" href="/news">← رجوع إلى الأخبار</a>
+    <h1 style="margin-top:6px">{{ article.title }}</h1>
+    <div class="meta" style="margin-top:8px">
+      <span>{{ m.importance_badge(article.importance, importance_labels) }}</span>
+      <span class="badge {{ article.review_state }}">{{ review_labels.get(article.review_state, article.review_state) }}</span>
+      <span>نوع الواقعة: {{ type_labels.get(article.incident_type, article.incident_type) }}</span>
+      <span>المحافظة: {{ article.governorate or 'غير متاح' }}</span>
+      <span>المصدر: {{ article.outlet_name or 'غير متاح' }}</span>
+    </div>
+  </div>
+  <a class="btn gold" href="{{ article.url }}" target="_blank" rel="noopener nofollow">فتح الخبر الأصلي ↗</a>
+</div>
+
+<div class="grid grid-2">
+  <div class="card">
+    <div class="card-head"><h2>تفاصيل الخبر</h2></div>
+    <div class="card-body">
+      <dl class="kv">
+        <dt>تاريخ النشر (المصدر)</dt><dd>{{ article.published_at.strftime('%Y-%m-%d %H:%M') if article.published_at else 'غير متاح' }}</dd>
+        <dt>تاريخ الاكتشاف (المنظومة)</dt><dd>{{ article.discovered_at.strftime('%Y-%m-%d %H:%M') }}</dd>
+        <dt>المصدر</dt><dd>{{ article.outlet_name or 'غير متاح' }}</dd>
+        <dt>الرابط</dt><dd style="word-break:break-all"><a href="{{ article.url }}" target="_blank" rel="noopener nofollow">{{ article.url }}</a>
+          {% if article.link_is_aggregator %}<span class="chip">رابط عبر محرك بحث إخباري</span>{% endif %}</dd>
+        <dt>المكان</dt><dd>{{ article.location_text or article.governorate or 'غير متاح' }}</dd>
+        <dt>المجرى المائي</dt><dd>{{ article.water_body or 'غير متاح' }}</dd>
+        <dt>درجة الثقة</dt><dd>{{ (article.confidence * 100) | round(0) | int }}%</dd>
+        <dt>درجة الصلة</dt><dd>{{ (article.relevance_score * 100) | round(0) | int }}%</dd>
+        <dt>حالة الواقعة</dt><dd>{{ 'واقعة فعلية' if article.is_incident else 'خبر عام أو نشاط' }}</dd>
+        {% if article.incident_id %}<dt>الواقعة المجمّعة</dt><dd><a href="/incidents/{{ article.incident_id }}">عرض كل المصادر التي نشرت الواقعة</a></dd>{% endif %}
+      </dl>
+      <div style="margin-top:12px">
+        <strong class="small">التصنيفات:</strong>
+        {% for slug in (article.categories or []) %}<span class="chip">{{ category_names.get(slug, slug) }}</span>{% endfor %}
+      </div>
+      <div style="margin-top:8px">
+        <strong class="small">الكلمات المفتاحية المطابقة:</strong>
+        {% for kw in keywords %}<span class="chip">{{ kw.term }}</span>{% else %}
+        {% for term in (article.matched_keywords or []) %}<span class="chip">{{ term }}</span>{% endfor %}{% endfor %}
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><h2>إجراءات</h2></div>
+    <div class="card-body">
+      <form method="post" action="/news/{{ article.id }}/action" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px">
+        <button class="btn {{ 'gold' if state.is_saved else 'ghost' }}" name="action" value="toggle_save" type="submit">{{ 'إزالة من المحفوظة' if state.is_saved else 'حفظ في المفضلة' }}</button>
+        <button class="btn ghost" name="action" value="toggle_read" type="submit">{{ 'تحديد كغير مقروء' if state.is_read else 'تحديد كمقروء' }}</button>
+        <button class="btn ghost" name="action" value="toggle_important" type="submit">{{ 'إزالة وسم الأهمية' if state.is_important else 'وسم كمهم' }}</button>
+        <button class="btn ghost" name="action" value="toggle_hide" type="submit">{{ 'إظهار' if state.is_hidden else 'إخفاء من العرض' }}</button>
+        <button class="btn danger" name="action" value="report" type="submit">الإبلاغ عن خطأ في التصنيف</button>
+      </form>
+
+      <form method="post" action="/news/{{ article.id }}/action">
+        <input type="hidden" name="action" value="note">
+        <label for="note">ملاحظات داخلية</label>
+        <textarea id="note" name="value" rows="3" placeholder="ملاحظة خاصة بحسابك فقط…">{{ state.note or '' }}</textarea>
+        <button class="btn sm" type="submit" style="margin-top:8px">حفظ الملاحظة</button>
+      </form>
+
+      {% if user.can_review %}
+      <form method="post" action="/news/{{ article.id }}/action" style="margin-top:16px">
+        <input type="hidden" name="action" value="category">
+        <label for="cat">إضافة تصنيف</label>
+        <select id="cat" name="value">
+          {% for c in categories %}<option value="{{ c.slug }}">{{ c.name_ar }}</option>{% endfor %}
+        </select>
+        <button class="btn sm" type="submit" style="margin-top:8px">إضافة التصنيف</button>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+{% if article.content_excerpt %}
+<div class="card" style="margin-top:16px">
+  <div class="card-head"><h2>المحتوى المتاح من المصدر</h2><span class="small muted">كما ورد في تغذية المصدر، دون تعديل</span></div>
+  <div class="card-body"><p style="white-space:pre-wrap;line-height:1.9">{{ article.content_excerpt }}</p></div>
+</div>
+{% endif %}
+
+{% if incident_articles %}
+<div class="card" style="margin-top:16px">
+  <div class="card-head"><h2>مصادر أخرى نشرت الواقعة نفسها</h2><span class="small muted">{{ incident_articles|length }} مصدر</span></div>
+  {% for other in incident_articles %}
+  <div class="news-item">
+    <div class="news-body">
+      <a class="news-title" href="/news/{{ other.id }}">{{ other.title }}</a>
+      <div class="meta"><span>{{ other.outlet_name }}</span>
+        <span>نشر: {{ other.published_at.strftime('%Y-%m-%d %H:%M') if other.published_at else 'غير متاح' }}</span>
+        <span>اكتُشف: {{ other.discovered_at.strftime('%Y-%m-%d %H:%M') }}</span></div>
+    </div>
+    <div class="news-side">{{ m.importance_badge(other.importance, importance_labels) }}</div>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+{% endblock %}

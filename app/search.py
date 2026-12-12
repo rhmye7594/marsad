@@ -1,0 +1,138 @@
+"""Fast internal search over the stored articles.
+
+Uses PostgreSQL full-text search on the normalised ``search_text`` column
+(GIN indexed) plus a trigram fallback for short or misspelled queries, and
+combines every filter in one SQL statement so paging stays cheap.
+"""
+from __future__ import annotations
+
+import datetime as dt
+from dataclasses import dataclass, field
+from typing import Optional
+
+from sqlalchemy import String, and_, cast, func, or_, select, text
+from sqlalchemy.orm import Session
+
+from .arabic import normalize, search_tokens
+from .models import Article, Source, UserArticleState
+from .taxonomy import GOVERNORATES
+
+PERIODS = {
+    "today": ("اليوم", 0),
+    "24h": ("آخر 24 ساعة", 1),
+    "3d": ("آخر 3 أيام", 3),
+    "week": ("آخر أسبوع", 7),
+    "month": ("آخر شهر", 30),
+    "all": ("كل الفترات", None),
+}
+
+
+@dataclass
+class SearchParams:
+    q: str = ""
+    period: str = "all"
+    date_from: Optional[dt.date] = None
+    date_to: Optional[dt.date] = None
+    category: str = ""
+    categories: list[str] = field(default_factory=list)
+    incident_type: str = ""
+    governorate: str = ""
+    source_id: Optional[int] = None
+    outlet: str = ""
+    importance: str = ""
+    review_state: str = ""
+    page: int = 1
+    per_page: int = 20
+    sort: str = "discovered"
+    include_duplicates: bool = False
+    only_saved: bool = False
+    only_unread: bool = False
+    user_id: Optional[int] = None
+
+    def as_filters(self) -> dict:
+        data = {k: v for k, v in self.__dict__.items() if v not in (None, "", 0, []) and k != "per_page"}
+        return data
+
+
+def _period_bounds(period: str, tz: dt.timezone = dt.timezone(dt.timedelta(hours=2))) -> tuple[Optional[dt.datetime], Optional[dt.datetime]]:
+    now = dt.datetime.now(tz)
+    if period == "today":
+        start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        return start, None
+    if period in PERIODS and PERIODS[period][1]:
+        days = PERIODS[period][1]
+        return now - dt.timedelta(days=days), None
+    return None, None
+
+
+def build_statement(params: SearchParams):
+    stmt = select(Article).where(Article.is_duplicate.is_(False))
+    if params.include_duplicates:
+        stmt = select(Article)
+
+    start, _ = _period_bounds(params.period)
+    if start:
+        stmt = stmt.where(Article.discovered_at >= start)
+    if params.date_from:
+        stmt = stmt.where(Article.discovered_at >= dt.datetime.combine(params.date_from, dt.time.min, tzinfo=dt.timezone.utc))
+    if params.date_to:
+        stmt = stmt.where(
+            Article.discovered_at < dt.datetime.combine(params.date_to + dt.timedelta(days=1), dt.time.min, tzinfo=dt.timezone.utc)
+        )
+    if params.category:
+        stmt = stmt.where(cast(Article.categories, String).like(f'%"{params.category}"%'))
+    if params.categories:
+        stmt = stmt.where(
+            or_(*[cast(Article.categories, String).like(f'%"{slug}"%') for slug in params.categories])
+        )
+    if params.incident_type:
+        stmt = stmt.where(Article.incident_type == params.incident_type)
+    if params.governorate:
+        stmt = stmt.where(Article.governorate == params.governorate)
+    if params.source_id:
+        stmt = stmt.where(Article.source_id == params.source_id)
+    if params.outlet:
+        stmt = stmt.where(Article.outlet_name.ilike(f"%{params.outlet}%"))
+    if params.importance:
+        stmt = stmt.where(Article.importance == params.importance)
+    if params.review_state:
+        stmt = stmt.where(Article.review_state == params.review_state)
+
+    if params.q:
+        norm = normalize(params.q)
+        words = search_tokens(params.q)
+        clauses = []
+        if words:
+            tsquery = " & ".join(words)
+            clauses.append(
+                text("to_tsvector('simple', coalesce(articles.search_text,'')) @@ to_tsquery('simple', :tsq)").bindparams(tsq=tsquery)
+            )
+        if norm:
+            clauses.append(Article.search_text.ilike(f"%{norm}%"))
+            clauses.append(Article.title.ilike(f"%{params.q.strip()}%"))
+        stmt = stmt.where(or_(*clauses))
+
+    if params.user_id and (params.only_saved or params.only_unread):
+        state = UserArticleState
+        sub = select(state.article_id).where(state.user_id == params.user_id)
+        if params.only_saved:
+            sub = sub.where(state.is_saved.is_(True))
+        if params.only_unread:
+            sub = sub.where(state.is_read.is_(False))
+        stmt = stmt.where(Article.id.in_(sub))
+
+    if params.sort == "published":
+        stmt = stmt.order_by(Article.published_at.desc().nullslast(), Article.discovered_at.desc())
+    elif params.sort == "importance":
+        stmt = stmt.order_by(Article.importance_score.desc(), Article.discovered_at.desc())
+    else:
+        stmt = stmt.order_by(Article.discovered_at.desc())
+    return stmt
+
+
+def search(session: Session, params: SearchParams) -> tuple[list[Article], int]:
+    stmt = build_statement(params)
+    total = session.scalar(select(func.count()).select_from(stmt.order_by(None).subquery())) or 0
+    page = max(1, params.page)
+    rows = list(session.scalars(stmt.offset((page - 1) * params.per_page).limit(params.per_page)))
+    return rows, total

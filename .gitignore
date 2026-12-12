@@ -1,0 +1,8 @@
+# أسرار وبيانات محلية لا تُرفع
+.env
+data/
+*.pyc
+__pycache__/
+.venv/
+.pytest_cache/
+.keepalive

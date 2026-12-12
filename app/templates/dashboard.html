@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% import "macros.html" as m with context %}
+{% block title %}لوحة التحكم — {{ app_name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>لوحة التحكم</h1>
+    <div class="sub">ملخص فوري لحالة الرصد — {{ now.strftime('%Y-%m-%d %H:%M') }} بتوقيت القاهرة</div>
+  </div>
+  <div>
+    {% if engine.enabled %}
+      <span class="badge ok">محرك الرصد يعمل</span>
+    {% else %}
+      <span class="badge critical">محرك الرصد متوقف</span>
+    {% endif %}
+    {% if engine.last_cycle_at %}<span class="small muted">آخر دورة: {{ engine.last_cycle_at[:16].replace('T',' ') }}</span>{% endif %}
+  </div>
+</div>
+
+<div class="grid grid-4">
+  <div class="card kpi"><span class="label">إجمالي الأخبار المرصودة</span><span class="value">{{ counts.total }}</span><span class="hint">كل الأخبار غير المكررة</span></div>
+  <div class="card kpi ok"><span class="label">جديدة اليوم</span><span class="value">{{ counts.today }}</span><span class="hint">منذ منتصف الليل</span></div>
+  <div class="card kpi crit"><span class="label">عاجل جدًا</span><span class="value">{{ counts.critical }}</span><span class="hint">غرق ووفيات وانقلاب مراكب</span></div>
+  <div class="card kpi urg"><span class="label">عاجل</span><span class="value">{{ counts.urgent }}</span><span class="hint">إنقاذ وضبطيات ومخالفات</span></div>
+</div>
+
+<div class="grid grid-4" style="margin-top:16px">
+  <div class="card kpi"><span class="label">حوادث الغرق والإنقاذ</span><span class="value">{{ counts.drowning }}</span></div>
+  <div class="card kpi"><span class="label">التعديات والمخالفات</span><span class="value">{{ counts.violations }}</span></div>
+  <div class="card kpi"><span class="label">أخبار البحيرات</span><span class="value">{{ counts.lakes }}</span></div>
+  <div class="card kpi"><span class="label">وقائع مجمّعة</span><span class="value">{{ counts.incidents }}</span><span class="hint">واقعة واحدة قد تغطيها عدة مصادر</span></div>
+</div>
+
+<div class="grid grid-2" style="margin-top:16px">
+  <div class="card">
+    <div class="card-head"><h2>الأخبار المكتشفة يوميًا (14 يومًا)</h2></div>
+    <div class="card-body">{{ m.sparkline(daily, 'عدد الأخبار المكتشفة يوميًا') }}</div>
+  </div>
+  <div class="card">
+    <div class="card-head"><h2>حالة المصادر ومحرك الرصد</h2></div>
+    <div class="card-body">
+      <dl class="kv">
+        <dt>مصادر نشطة</dt><dd>{{ counts.sources_active }}</dd>
+        <dt>مصادر متعثرة أو متوقفة</dt><dd>{{ counts.sources_down }} من {{ counts.sources_total }}</dd>
+        <dt>آخر تحديث ناجح لمصدر</dt><dd>{{ counts.last_source_update.strftime('%Y-%m-%d %H:%M') if counts.last_source_update else 'لا يوجد بعد' }}</dd>
+        <dt>آخر دورة رصد</dt><dd>{{ engine.last_cycle_at[:16].replace('T',' ') if engine.last_cycle_at else 'لم تُشغّل بعد' }}</dd>
+        <dt>جديد في آخر دورة</dt><dd>{{ engine.stats.get('items_new', 0) }} خبر ({{ engine.stats.get('duration_seconds', 0) }} ثانية)</dd>
+        <dt>أخبار بانتظار المراجعة</dt><dd>{{ counts.pending_review }}</dd>
+        <dt>إجمالي الإشعارات</dt><dd>{{ counts.notifications }}</dd>
+      </dl>
+      {% if user.can_review %}<a class="btn gold sm" href="/admin/review" style="margin-top:12px">مراجعة الأخبار</a>{% endif %}
+    </div>
+  </div>
+</div>
+
+<div class="grid grid-2" style="margin-top:16px">
+  <div class="card">
+    <div class="card-head"><h2>التوزيع حسب نوع الواقعة</h2><a class="small" href="/news">كل الأخبار</a></div>
+    <div class="card-body">{{ m.bar_chart(cat_chart) }}</div>
+  </div>
+  <div class="card">
+    <div class="card-head"><h2>التوزيع حسب المحافظة</h2></div>
+    <div class="card-body">{{ m.bar_chart(gov_chart, 'لم تُذكر محافظات في الأخبار المرصودة بعد') }}</div>
+  </div>
+</div>
+
+<div class="grid grid-3" style="margin-top:16px">
+  <div class="card">
+    <div class="card-head"><h2>أكثر الكلمات المفتاحية ظهورًا</h2></div>
+    <div class="card-body">{{ m.bar_chart(keywords_chart) }}</div>
+  </div>
+  <div class="card">
+    <div class="card-head"><h2>أكثر المصادر نشرًا</h2></div>
+    <div class="card-body">{{ m.bar_chart(sources_chart) }}</div>
+  </div>
+  <div class="card">
+    <div class="card-head"><h2>آخر الإشعارات</h2><a class="small" href="/notifications">الكل</a></div>
+    <div class="card-body" style="padding:0">
+      {% if notifications %}
+        {% for n in notifications %}
+        <div style="padding:10px 16px;border-bottom:1px solid var(--line)">
+          <a href="/news/{{ n.article_id }}">{{ n.title[:90] }}{% if n.title|length > 90 %}…{% endif %}</a>
+          <div class="meta"><span>{{ m.importance_badge(n.level, importance_labels) }}</span>
+            <span>{{ n.created_at.strftime('%m-%d %H:%M') }}</span></div>
+        </div>
+        {% endfor %}
+      {% else %}<p class="empty">لا توجد إشعارات بعد</p>{% endif %}
+    </div>
+  </div>
+</div>
+
+<div class="card" style="margin-top:20px">
+  <div class="card-head"><h2>آخر الأخبار المكتشفة</h2><a class="small" href="/news">عرض الكل</a></div>
+  <div>
+    {% for article in latest %}
+      {{ m.news_card(article) }}
+    {% else %}
+      <p class="empty">لم يُرصد أي خبر بعد. شغّل دورة رصد من صفحة المصادر.</p>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

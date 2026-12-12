@@ -1,0 +1,39 @@
+# دورة رصد مجدولة على GitHub Actions — لا تحتاج خادمًا ولا بطاقة.
+# المتطلبات: Repository secret باسم DATABASE_URL يشير إلى PostgreSQL مجاني.
+# ملاحظة: المستودع يجب أن يكون عامًا (public) لتكون الدقائق مجانية بلا حد.
+name: marsad-monitor
+
+on:
+  schedule:
+    # كل 15 دقيقة، مع تجنّب الدقائق :00 و:15 و:30 و:45 لأن GitHub يذكر أن أوقات
+    # الضغط العالي تشمل بداية كل ساعة، وأن بعض المهام قد تتأخر أو تُسقط عند الزحام.
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch: {}
+
+concurrency:
+  group: marsad-monitor
+  cancel-in-progress: false
+
+jobs:
+  cycle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Run one monitoring cycle
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          SECRET_KEY: ${{ secrets.SECRET_KEY }}
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          SMTP_FROM: ${{ secrets.SMTP_FROM }}
+          HOST_MIN_DELAY_SECONDS: "3"
+        run: python -m app.cli run-cycle

@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% import "macros.html" as m with context %}
+{% block title %}الأخبار المحفوظة — {{ app_name }}{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>الأخبار المحفوظة</h1><div class="sub">{{ total }} خبر في مفضلتك</div></div></div>
+<div class="card">
+  {% for article in articles %}{{ m.news_card(article, states.get(article.id)) }}
+  {% else %}<p class="empty">لم تحفظ أي خبر بعد. افتح أي خبر واضغط «حفظ في المفضلة».</p>{% endfor %}
+</div>
+{% if pages > 1 %}<div class="pagination">{% for p in range(1, pages+1) %}{% if p==page %}<span class="current">{{ p }}</span>{% else %}<a href="?page={{ p }}">{{ p }}</a>{% endif %}{% endfor %}</div>{% endif %}
+{% endblock %}

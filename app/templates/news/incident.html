@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% import "macros.html" as m with context %}
+{% block title %}{{ incident.title }} — {{ app_name }}{% endblock %}
+{% block content %}
+<div class="page-head"><div>
+  <a class="small" href="/incidents">← كل الوقائع</a>
+  <h1 style="margin-top:6px">{{ incident.title }}</h1>
+  <div class="meta"><span>{{ m.importance_badge(incident.importance, importance_labels) }}</span>
+    <span>{{ type_labels.get(incident.incident_type, incident.incident_type) }}</span>
+    <span>{{ incident.governorate or 'غير متاح' }}</span>
+    <span>{{ articles|length }} مصدر</span></div>
+</div></div>
+<div class="card">
+  {% for a in articles %}
+  <div class="news-item"><div class="news-body">
+    <a class="news-title" href="/news/{{ a.id }}">{{ a.title }}</a>
+    <div class="meta"><span>{{ a.outlet_name or 'غير متاح' }}</span>
+      <span>نشر: {{ a.published_at.strftime('%Y-%m-%d %H:%M') if a.published_at else 'غير متاح' }}</span>
+      <span>اكتُشف: {{ a.discovered_at.strftime('%Y-%m-%d %H:%M') }}</span>
+      {% if a.is_update %}<span class="chip">تطور جديد</span>{% endif %}
+      {% if a.is_duplicate %}<span class="chip">نسخة مطابقة</span>{% endif %}</div>
+  </div><div class="news-side">
+    <a class="btn sm ghost" href="{{ a.url }}" target="_blank" rel="noopener nofollow">المصدر ↗</a>
+  </div></div>
+  {% endfor %}
+</div>
+{% endblock %}

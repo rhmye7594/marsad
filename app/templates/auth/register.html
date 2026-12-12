@@ -1,0 +1,18 @@
+<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>إنشاء حساب — {{ app_name }}</title>
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/css/app.css"></head><body>
+<div class="auth-wrap"><div class="auth-card">
+  <div class="brand-mark">رصد</div>
+  <h1 style="text-align:center">إنشاء حساب</h1>
+  {% if error %}<div class="alert error">{{ error }}</div>{% endif %}
+  {% if not open_registration %}<div class="alert info">التسجيل مغلق حاليًا. تواصل مع مدير النظام لإنشاء حساب لك.</div>{% endif %}
+  <form method="post" action="/register">
+    <div class="field"><label>الاسم الكامل</label><input type="text" name="full_name" required></div>
+    <div class="field"><label>البريد الإلكتروني</label><input type="email" name="email" required></div>
+    <div class="field"><label>كلمة المرور (8 أحرف على الأقل)</label><input type="password" name="password" required></div>
+    <div class="field"><label>تأكيد كلمة المرور</label><input type="password" name="password2" required></div>
+    <button class="btn gold" type="submit" style="width:100%" {{ 'disabled' if not open_registration }}>إنشاء الحساب</button>
+  </form>
+  <p class="small" style="text-align:center;margin-top:12px"><a href="/login">لديك حساب؟ سجّل الدخول</a></p>
+</div></div></body></html>
