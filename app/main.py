@@ -34,11 +34,16 @@ def configure_logging() -> None:
 async def lifespan(app: FastAPI):
     configure_logging()
     logging.getLogger("marsad").info("starting %s", settings.base_url)
-    init_db()
-    from .seed import run_seed
+    import os as _os
 
-    with session_scope() as session:
-        run_seed(session)
+    # On a serverless host the schema is created once by the operator (or by the
+    # scheduled job), so skip the DDL work on every cold start.
+    if _os.environ.get("SKIP_DB_INIT", "").lower() not in {"1", "true", "yes"}:
+        init_db()
+        from .seed import run_seed
+
+        with session_scope() as session:
+            run_seed(session)
     # On a serverless host (Vercel and friends) there is no long-lived process:
     # ingestion runs from the scheduled GitHub workflow instead.
     import os as _os
