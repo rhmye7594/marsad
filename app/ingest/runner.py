@@ -31,6 +31,7 @@ from ..taxonomy import IMPORTANCE_LABELS
 from .feeds import RawItem, feed_summary_text, parse_bing_news, parse_feed, parse_google_news
 from .http import PoliteFetcher
 from .pubdate import resolve_for_url
+from ..tzutil import as_utc
 
 log = logging.getLogger("marsad.runner")
 
@@ -47,6 +48,7 @@ class CycleStats:
     items_new: int = 0
     items_relevant: int = 0
     items_duplicate: int = 0
+    items_archived: int = 0
     notifications: int = 0
     errors: list[str] = field(default_factory=list)
     duration_seconds: float = 0.0
@@ -60,6 +62,7 @@ class CycleStats:
             "items_new": self.items_new,
             "items_relevant": self.items_relevant,
             "items_duplicate": self.items_duplicate,
+            "items_archived": self.items_archived,
             "notifications": self.notifications,
             "errors": self.errors[:10],
             "duration_seconds": round(self.duration_seconds, 1),
@@ -343,6 +346,16 @@ def _store_item(
     _fill_publication_date(fetcher, article, raw, date_budget)
     session.flush()
 
+    # An old article that an aggregator re-surfaced is not today's news: keep it
+    # as archive only, so it stays out of the feed, the counters and the alerts.
+    published = as_utc(article.published_at)
+    if published is not None:
+        cutoff = dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=settings.max_article_age_hours)
+        if published < cutoff:
+            article.is_archived = True
+            stats.items_archived += 1
+    session.flush()
+
     # keyword links + hit counters
     matched_terms = set(result.matched_keywords)
     for kw in keywords:
@@ -357,7 +370,7 @@ def _store_item(
     session.flush()
 
     notification = None
-    if result.is_incident:
+    if result.is_incident and not article.is_archived:
         notification = notify_for_article(session, article, incident, is_update=bool(relation == "update"))
     if notification:
         stats.notifications += 1

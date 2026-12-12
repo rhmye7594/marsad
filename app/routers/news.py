@@ -287,7 +287,14 @@ async def news_action(
 @router.get("/incidents")
 async def incidents(request: Request, user: User = Depends(require_user), db: Session = Depends(get_db)):
     rows = list(
-        db.scalars(select(Incident).order_by(Incident.last_update_at.desc()).limit(80))
+        db.scalars(
+            select(Incident)
+            .join(Article, Article.incident_id == Incident.id)
+            .where(Article.is_archived.is_(False))
+            .distinct()
+            .order_by(Incident.last_update_at.desc())
+            .limit(80)
+        )
     )
     # one date per incident: the newest publication date among its articles
     ids = [row.id for row in rows]
@@ -319,7 +326,11 @@ async def incident_detail(incident_id: int, request: Request, user: User = Depen
     if incident is None:
         raise HTTPException(status_code=404, detail="الواقعة غير موجودة")
     articles = list(
-        db.scalars(select(Article).where(Article.incident_id == incident.id).order_by(Article.published_at.desc().nullslast()))
+        db.scalars(
+            select(Article)
+            .where(Article.incident_id == incident.id, Article.is_archived.is_(False))
+            .order_by(Article.published_at.desc().nullslast())
+        )
     )
     return render(
         request,

@@ -78,6 +78,8 @@ def init_db() -> None:
         ("ALTER TABLE articles ADD COLUMN IF NOT EXISTS published_raw VARCHAR(120)", "عمود القيمة الخام لتاريخ النشر"),
         ("ALTER TABLE articles ADD COLUMN IF NOT EXISTS feed_published_at TIMESTAMPTZ", "عمود تاريخ التغذية"),
         ("ALTER TABLE articles ADD COLUMN IF NOT EXISTS published_checked_at TIMESTAMPTZ", "عمود وقت التحقق من التاريخ"),
+        ("ALTER TABLE articles ADD COLUMN IF NOT EXISTS is_archived BOOLEAN NOT NULL DEFAULT FALSE", "عمود الأرشيف"),
+        ("CREATE INDEX IF NOT EXISTS ix_articles_is_archived ON articles (is_archived)", "فهرس الأرشيف"),
     ]
     optional = [
         # Present on managed PostgreSQL; skipped when the server was built
@@ -94,19 +96,16 @@ def init_db() -> None:
 
 
 def _run_statements(statements: list[tuple[str, str]]) -> None:
-    """Run DDL statements in autocommit, one connection each."""
+    """Run DDL statements in autocommit, one connection each.
+
+    The connection must really be in AUTOCOMMIT: an implicit transaction is
+    rolled back when the connection goes back to the pool, which silently threw
+    away every ``ALTER TABLE ... ADD COLUMN`` this function was meant to apply.
+    """
     log = logging.getLogger("marsad.db")
     for statement, label in statements:
-        raw = engine.raw_connection()
         try:
-            raw.autocommit = True
-            raw.rollback()
-            cursor = raw.cursor()
-            try:
-                cursor.execute(statement)
-            except Exception as exc:  # pragma: no cover - depends on the server build
-                log.warning("skipped %s: %s", label, str(exc).splitlines()[0])
-            finally:
-                cursor.close()
-        finally:
-            raw.close()
+            with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
+                conn.execute(text(statement))
+        except Exception as exc:  # pragma: no cover - depends on the server build
+            log.warning("skipped %s: %s", label, str(exc).splitlines()[0])
