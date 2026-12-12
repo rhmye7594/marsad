@@ -27,4 +27,5 @@ EXPOSE 8000
 HEALTHCHECK --interval=60s --timeout=5s --start-period=30s \
   CMD curl -fsS http://127.0.0.1:8000/healthz || exit 1
 
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]
+# Honour $PORT when the host assigns one (Render, Cloud Run), default 8000.
+CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --workers 1"]
