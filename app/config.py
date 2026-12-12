@@ -81,7 +81,14 @@ class Settings:
 
     @property
     def email_enabled(self) -> bool:
-        return bool(self.smtp_host)
+        if self.smtp_host:
+            return True
+        try:
+            from .mailer import smtp_config
+
+            return bool(smtp_config()["host"])
+        except Exception:
+            return False
 
     @property
     def push_enabled(self) -> bool:
