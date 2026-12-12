@@ -106,7 +106,7 @@ async def change_email(
     send_email(
         new_email,
         "تأكيد تغيير البريد الإلكتروني",
-        f"لتأكيد البريد الجديد افتح الرابط التالي:\n{settings.base_url}/verify/{token}",
+        f"لتأكيد البريد الجديد افتح الرابط التالي:\n{str(request.base_url).rstrip('/')}/verify/{token}",
     )
     db.add(AuditLog(user_id=user.id, actor_email=user.email, action="request_email_change", detail=f"طلب تغيير البريد إلى {new_email}"))
     db.commit()

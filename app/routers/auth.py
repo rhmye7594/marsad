@@ -35,11 +35,16 @@ def _client_ip(request: Request) -> str:
     return request.client.host if request.client else ""
 
 
-def _send_verification(db: Session, user: User) -> str:
+def _base_url(request: Request) -> str:
+    """The URL the browser actually used, so links work on any host."""
+    return str(request.base_url).rstrip("/")
+
+
+def _send_verification(db: Session, user: User, request: Request) -> str:
     token = new_token(24)
     user.verification_token = token
     user.verification_sent_at = dt.datetime.now(dt.timezone.utc)
-    link = f"{settings.base_url}/verify/{token}"
+    link = f"{_base_url(request)}/verify/{token}"
     send_email(
         user.email,
         "تفعيل حسابك في منظومة الرصد البيئي والنهري",
@@ -141,7 +146,7 @@ async def register_submit(
     )
     db.add(user)
     db.flush()
-    link = _send_verification(db, user)
+    link = _send_verification(db, user, request)
     db.add(AuditLog(user_id=user.id, actor_email=user.email, action="register", detail="إنشاء حساب جديد"))
     db.commit()
     return render(request, "auth/verify_sent.html", None, db, email=email, verification_link=link, mail_enabled=settings.email_enabled)
@@ -176,7 +181,7 @@ async def forgot_submit(request: Request, email: str = Form(...), db: Session = 
         token = new_token(24)
         user.reset_token = token
         user.reset_sent_at = dt.datetime.now(dt.timezone.utc)
-        link = f"{settings.base_url}/reset/{token}"
+        link = f"{_base_url(request)}/reset/{token}"
         send_email(
             user.email,
             "إعادة تعيين كلمة المرور",
