@@ -1,0 +1,41 @@
+# إعادة قراءة تاريخ النشر لكل خبر من صفحة المصدر نفسها.
+# يُشغَّل يدويًا من تبويب Actions، ويصلح الأخبار القديمة التي أُخذ تاريخها من التغذية.
+name: marsad-backfill-dates
+
+on:
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: "أقصى عدد أخبار في الدورة (0 = الكل)"
+        required: false
+        default: "0"
+      force:
+        description: "أعد الفحص حتى للأخبار التي تحقق تاريخها من صفحة المصدر"
+        type: boolean
+        required: false
+        default: false
+
+concurrency:
+  group: marsad-backfill
+  cancel-in-progress: false
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Backfill publication dates from the publisher pages
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          SECRET_KEY: ${{ secrets.SECRET_KEY }}
+          HOST_MIN_DELAY_SECONDS: "2"
+          DATE_LOOKUP_ENABLED: "true"
+        run: |
+          python -m app.cli backfill-dates --limit "${{ inputs.limit }}" ${{ inputs.force && '--force' || '' }}
