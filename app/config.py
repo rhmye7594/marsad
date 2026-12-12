@@ -60,9 +60,6 @@ class Settings:
     # scheduled job's time budget; the backfill command catches the rest.
     date_lookup_enabled: bool = _bool("DATE_LOOKUP_ENABLED", True)
     date_lookup_max_per_cycle: int = _int("DATE_LOOKUP_MAX_PER_CYCLE", 25)
-    # Only news published inside this window is live news. Older items that an
-    # aggregator hands us are stored as archive, never as part of the feed.
-    max_article_age_hours: int = _int("MAX_ARTICLE_AGE_HOURS", 24)
     date_lookup_timeout: float = float(os.environ.get("DATE_LOOKUP_TIMEOUT", "15"))
     http_timeout: float = float(os.environ.get("HTTP_TIMEOUT", "20"))
 
