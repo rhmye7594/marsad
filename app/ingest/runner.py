@@ -28,6 +28,7 @@ from ..models import (
 )
 from ..notifications import notify_for_article
 from ..taxonomy import IMPORTANCE_LABELS
+from ..tzutil import live_window_start
 from .feeds import RawItem, feed_summary_text, parse_bing_news, parse_feed, parse_google_news
 from .http import PoliteFetcher
 from .pubdate import resolve_for_url
@@ -48,6 +49,8 @@ class CycleStats:
     items_relevant: int = 0
     items_duplicate: int = 0
     notifications: int = 0
+    archived: int = 0
+    restored: int = 0
     errors: list[str] = field(default_factory=list)
     duration_seconds: float = 0.0
 
@@ -61,6 +64,8 @@ class CycleStats:
             "items_relevant": self.items_relevant,
             "items_duplicate": self.items_duplicate,
             "notifications": self.notifications,
+            "archived": self.archived,
+            "restored": self.restored,
             "errors": self.errors[:10],
             "duration_seconds": round(self.duration_seconds, 1),
         }
@@ -376,6 +381,38 @@ def _store_item(
     return article
 
 
+def archive_outside_window(session: Session) -> tuple[int, int]:
+    """Keep ``articles.is_archived`` in step with the publication date.
+
+    The flag is derived, never trusted: every cycle recomputes it from
+    ``published_at`` so a row cannot stay "live" after its window has passed,
+    and a row whose date was corrected back into the window is restored.
+    Returns (archived, restored).
+    """
+    start = live_window_start()
+    archived = (
+        session.execute(
+            update(Article)
+            .where(
+                Article.published_at.is_not(None),
+                Article.published_at < start,
+                Article.is_archived.is_(False),
+            )
+            .values(is_archived=True)
+        ).rowcount
+        or 0
+    )
+    restored = (
+        session.execute(
+            update(Article)
+            .where(Article.published_at >= start, Article.is_archived.is_(True))
+            .values(is_archived=False)
+        ).rowcount
+        or 0
+    )
+    return archived, restored
+
+
 def run_cycle(session: Session, *, trigger: str = "scheduler", source_ids: Optional[Iterable[int]] = None) -> CycleStats:
     stats = CycleStats()
     keywords = active_keywords(session)
@@ -434,6 +471,15 @@ def run_cycle(session: Session, *, trigger: str = "scheduler", source_ids: Optio
                 session.commit()
     finally:
         fetcher.close()
+
+    # the 24-hour window is enforced here, on every cycle, from the dates
+    try:
+        stats.archived, stats.restored = archive_outside_window(session)
+        session.commit()
+    except Exception as exc:  # pragma: no cover - defensive
+        session.rollback()
+        stats.errors.append(f"archive sweep: {exc}")
+        log.warning("archive sweep failed: %s", exc)
 
     stats.duration_seconds = (dt.datetime.now(dt.timezone.utc) - stats.started_at).total_seconds()
     _record_state(session, stats, trigger)

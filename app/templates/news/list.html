@@ -12,6 +12,9 @@
   {% endif %}
 </div>
 
+{% if params.asks_for_history %}
+<div class="card" style="padding:10px 16px;margin-bottom:12px"><span class="small muted">أنت تعرض الأرشيف: الفترة المطلوبة تشمل أخبارًا أقدم من 24 ساعة. القائمة الافتراضية تعرض آخر 24 ساعة فقط.</span></div>
+{% endif %}
 <form class="card" method="get" action="{{ request.url.path }}" style="padding:14px 16px;margin-bottom:16px">
   <div class="filters">
     <div><label>بحث</label><input type="text" name="q" value="{{ params.q }}" placeholder="عنوان، محتوى، مكان…"></div>

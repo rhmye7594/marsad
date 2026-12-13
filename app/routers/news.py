@@ -25,7 +25,8 @@ from ..models import (
     User,
     UserArticleState,
 )
-from ..search import PERIODS, SearchParams, search
+from ..search import PERIODS, SearchParams, live_condition, search
+from ..tzutil import live_window_start
 from ..stats import DROWNING_SLUGS, LAKE_SLUGS, VIOLATION_SLUGS
 from ..taxonomy import GOVERNORATES, IMPORTANCE_LABELS, INCIDENT_TYPES, REVIEW_LABELS
 
@@ -295,10 +296,20 @@ async def news_action(
 
 @router.get("/incidents")
 async def incidents(request: Request, user: User = Depends(require_user), db: Session = Depends(get_db)):
-    rows = list(
-        db.scalars(select(Incident).order_by(Incident.last_update_at.desc()).limit(80))
+    # only incidents that still have an article inside the live window
+    current_incidents = (
+        select(Article.incident_id)
+        .where(Article.incident_id.is_not(None), Article.is_duplicate.is_(False), live_condition())
     )
-    # one date per incident: the newest publication date among its articles
+    rows = list(
+        db.scalars(
+            select(Incident)
+            .where(Incident.id.in_(current_incidents))
+            .order_by(Incident.last_update_at.desc())
+            .limit(80)
+        )
+    )
+    # one date per incident: the newest publication date among its current articles
     ids = [row.id for row in rows]
     published: dict[int, dt.datetime] = {}
     if ids:
@@ -306,7 +317,7 @@ async def incidents(request: Request, user: User = Depends(require_user), db: Se
             incident_id: newest
             for incident_id, newest in db.execute(
                 select(Article.incident_id, func.max(Article.published_at))
-                .where(Article.incident_id.in_(ids))
+                .where(Article.incident_id.in_(ids), live_condition())
                 .group_by(Article.incident_id)
             ).all()
         }
@@ -328,8 +339,21 @@ async def incident_detail(incident_id: int, request: Request, user: User = Depen
     if incident is None:
         raise HTTPException(status_code=404, detail="الواقعة غير موجودة")
     articles = list(
-        db.scalars(select(Article).where(Article.incident_id == incident.id).order_by(Article.published_at.desc().nullslast()))
+        db.scalars(
+            select(Article)
+            .where(Article.incident_id == incident.id, live_condition())
+            .order_by(Article.published_at.desc().nullslast())
+        )
     )
+    older_count = db.scalar(
+        select(func.count())
+        .select_from(Article)
+        .where(
+            Article.incident_id == incident.id,
+            Article.published_at.is_not(None),
+            Article.published_at < live_window_start(),
+        )
+    ) or 0
     return render(
         request,
         "news/incident.html",
@@ -337,6 +361,7 @@ async def incident_detail(incident_id: int, request: Request, user: User = Depen
         db,
         incident=incident,
         articles=articles,
+        older_count=older_count,
         importance_labels=IMPORTANCE_LABELS,
         active_page="incidents",
     )

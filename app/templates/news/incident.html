@@ -23,4 +23,7 @@
   </div></div>
   {% endfor %}
 </div>
+{% if older_count %}
+<div class="card" style="margin-top:16px;padding:10px 16px"><span class="small muted">و{{ older_count }} تقريرًا عن هذه الواقعة أقدم من 24 ساعة، محفوظ في الأرشيف وغير معروض هنا.</span></div>
+{% endif %}
 {% endblock %}

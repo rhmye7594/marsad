@@ -17,6 +17,7 @@ from .models import (
     SystemState,
 )
 from .taxonomy import CATEGORY_LABELS, GOVERNORATES, INCIDENT_TYPE_LABELS
+from .search import live_condition
 from .tzutil import CAIRO_TZ, cairo_day_start
 
 DROWNING_SLUGS = {"drowning_rescue", "bodies_found", "boat_capsize"}
@@ -41,7 +42,8 @@ def _category_condition(slugs: set[str]):
 
 
 def _base():
-    return select(func.count()).select_from(Article).where(Article.is_duplicate.is_(False))
+    """Count of current news: not a duplicate, published inside the live window."""
+    return select(func.count()).select_from(Article).where(Article.is_duplicate.is_(False), live_condition())
 
 
 def headline_counts(session: Session) -> dict:
@@ -54,7 +56,11 @@ def headline_counts(session: Session) -> dict:
     drowning = session.scalar(_base().where(_category_condition(DROWNING_SLUGS))) or 0
     violations = session.scalar(_base().where(_category_condition(VIOLATION_SLUGS))) or 0
     lakes = session.scalar(_base().where(_category_condition(LAKE_SLUGS))) or 0
-    incidents = session.scalar(select(func.count()).select_from(Article).where(Article.incident_id.is_not(None), Article.is_duplicate.is_(False))) or 0
+    incidents = session.scalar(
+        select(func.count()).select_from(Article).where(
+            Article.incident_id.is_not(None), Article.is_duplicate.is_(False), live_condition()
+        )
+    ) or 0
     pending = session.scalar(_base().where(Article.review_state == "pending")) or 0
     sources_active = session.scalar(select(func.count()).select_from(Source).where(Source.is_active.is_(True), Source.consecutive_failures == 0)) or 0
     sources_down = session.scalar(select(func.count()).select_from(Source).where(Source.is_active.is_(True), Source.consecutive_failures > 0)) or 0
@@ -100,7 +106,7 @@ def engine_status(session: Session) -> dict:
 def by_category(session: Session, limit: int = 8) -> list[dict]:
     rows = session.execute(
         select(func.jsonb_array_elements_text(Article.categories).label("slug"), func.count())
-        .where(Article.is_duplicate.is_(False))
+        .where(Article.is_duplicate.is_(False), live_condition())
         .group_by("slug")
         .order_by(func.count().desc())
         .limit(limit)
@@ -111,7 +117,7 @@ def by_category(session: Session, limit: int = 8) -> list[dict]:
 def by_governorate(session: Session, limit: int = 8) -> list[dict]:
     rows = session.execute(
         select(Article.governorate, func.count())
-        .where(Article.is_duplicate.is_(False), Article.governorate.is_not(None))
+        .where(Article.is_duplicate.is_(False), Article.governorate.is_not(None), live_condition())
         .group_by(Article.governorate)
         .order_by(func.count().desc())
         .limit(limit)
@@ -122,7 +128,7 @@ def by_governorate(session: Session, limit: int = 8) -> list[dict]:
 def by_type(session: Session, limit: int = 8) -> list[dict]:
     rows = session.execute(
         select(Article.incident_type, func.count())
-        .where(Article.is_duplicate.is_(False))
+        .where(Article.is_duplicate.is_(False), live_condition())
         .group_by(Article.incident_type)
         .order_by(func.count().desc())
         .limit(limit)
@@ -150,6 +156,8 @@ def top_keywords(session: Session, limit: int = 8) -> list[dict]:
     rows = session.execute(
         select(Keyword.term, func.count(ArticleKeyword.id).label("hits"))
         .join(ArticleKeyword, ArticleKeyword.keyword_id == Keyword.id)
+        .join(Article, Article.id == ArticleKeyword.article_id)
+        .where(live_condition())
         .group_by(Keyword.term)
         .order_by(func.count(ArticleKeyword.id).desc())
         .limit(limit)
@@ -160,7 +168,7 @@ def top_keywords(session: Session, limit: int = 8) -> list[dict]:
 def top_sources(session: Session, limit: int = 8) -> list[dict]:
     rows = session.execute(
         select(Article.outlet_name, func.count())
-        .where(Article.is_duplicate.is_(False), Article.outlet_name != "")
+        .where(Article.is_duplicate.is_(False), Article.outlet_name != "", live_condition())
         .group_by(Article.outlet_name)
         .order_by(func.count().desc())
         .limit(limit)
@@ -169,7 +177,7 @@ def top_sources(session: Session, limit: int = 8) -> list[dict]:
 
 
 def recent_articles(session: Session, limit: int = 8, importance: Optional[str] = None) -> list[Article]:
-    stmt = select(Article).where(Article.is_duplicate.is_(False))
+    stmt = select(Article).where(Article.is_duplicate.is_(False), live_condition())
     if importance:
         stmt = stmt.where(Article.importance == importance)
     stmt = stmt.order_by(Article.published_at.desc().nullslast()).limit(limit)

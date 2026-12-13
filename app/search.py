@@ -14,7 +14,7 @@ from sqlalchemy import String, and_, cast, func, or_, select, text
 from sqlalchemy.orm import Session
 
 from .arabic import normalize, search_tokens
-from .tzutil import CAIRO_TZ, cairo_now
+from .tzutil import CAIRO_TZ, cairo_now, live_window_start
 from .models import Article, Source, UserArticleState
 from .taxonomy import GOVERNORATES
 
@@ -49,6 +49,18 @@ class SearchParams:
     only_saved: bool = False
     only_unread: bool = False
     user_id: Optional[int] = None
+
+    @property
+    def asks_for_history(self) -> bool:
+        """True when the user explicitly asked for a period outside the window.
+
+        The list is a 24-hour list by default. A date range, or a period longer
+        than the window, is a deliberate request for the archive, and is shown
+        as such.
+        """
+        if self.date_from or self.date_to:
+            return True
+        return self.period not in ("all", "today", "24h")
 
     def as_filters(self) -> dict:
         """The filters as a plain, storable dict.
@@ -88,10 +100,19 @@ def _period_bounds(period: str, tz: dt.tzinfo = CAIRO_TZ) -> tuple[Optional[dt.d
     return None, None
 
 
+def live_condition():
+    """SQL condition for "published inside the live window" (or undated)."""
+    return or_(Article.published_at.is_(None), Article.published_at >= live_window_start())
+
+
 def build_statement(params: SearchParams):
     stmt = select(Article).where(Article.is_duplicate.is_(False))
     if params.include_duplicates:
         stmt = select(Article)
+
+    # Nothing outside the window is presented as current news.
+    if not params.asks_for_history:
+        stmt = stmt.where(live_condition())
 
     start, _ = _period_bounds(params.period)
     if start:

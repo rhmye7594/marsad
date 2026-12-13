@@ -266,6 +266,11 @@ class Article(Base):
     is_update: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     dedup_score: Mapped[float] = mapped_column(Float, default=0.0)
 
+    #: Set by every monitoring cycle from ``published_at``: an article older than
+    #: the live window is archived. It is a derived flag, never the source of
+    #: truth; queries filter on the publication date itself.
+    is_archived: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, server_default="false")
+
     search_text: Mapped[str] = mapped_column(Text, default="")
 
     incident: Mapped[Optional[Incident]] = relationship(back_populates="articles")
