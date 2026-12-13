@@ -81,7 +81,7 @@
         <div style="padding:10px 16px;border-bottom:1px solid var(--line)">
           <a href="/news/{{ n.article_id }}">{{ n.title[:90] }}{% if n.title|length > 90 %}…{% endif %}</a>
           <div class="meta"><span>{{ m.importance_badge(n.level, importance_labels) }}</span>
-            <span>{{ n.created_at.strftime('%m-%d %H:%M') }}</span></div>
+            <span>{{ n.created_at | cairo }}</span></div>
         </div>
         {% endfor %}
       {% else %}<p class="empty">لا توجد إشعارات بعد</p>{% endif %}

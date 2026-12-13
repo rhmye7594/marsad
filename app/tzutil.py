@@ -42,6 +42,30 @@ def fmt_cairo(value: Optional[dt.datetime], fmt: str = "%Y-%m-%d %H:%M", missing
     return missing if local is None else local.strftime(fmt)
 
 
+#: How long an article counts as current. The interface, the alerts and the
+#: notification centre all use this one number: anything published before it is
+#: history, kept for search but never presented as fresh news or a fresh alert.
+LIVE_WINDOW_HOURS = 24
+
+
+def live_window_start(now: Optional[dt.datetime] = None) -> dt.datetime:
+    """The oldest publication instant that still counts as current (UTC)."""
+    moment = as_utc(now) if now is not None else dt.datetime.now(UTC)
+    return moment - dt.timedelta(hours=LIVE_WINDOW_HOURS)
+
+
+def is_live(published_at: Optional[dt.datetime], now: Optional[dt.datetime] = None) -> bool:
+    """True when ``published_at`` falls inside the live window.
+
+    A missing date counts as current: the item has just been discovered and
+    nothing shows it is old.
+    """
+    moment = as_utc(published_at)
+    if moment is None:
+        return True
+    return moment >= live_window_start(now)
+
+
 def cairo_now() -> dt.datetime:
     return dt.datetime.now(CAIRO_TZ)
 

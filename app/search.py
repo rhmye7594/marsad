@@ -51,8 +51,29 @@ class SearchParams:
     user_id: Optional[int] = None
 
     def as_filters(self) -> dict:
+        """The filters as a plain, storable dict.
+
+        ``date_from`` and ``date_to`` are ``datetime.date`` objects, which
+        ``json`` refuses, so every value is converted to something a JSONB
+        column accepts before it is stored in the search log.
+        """
         data = {k: v for k, v in self.__dict__.items() if v not in (None, "", 0, []) and k != "per_page"}
-        return data
+        return {k: json_safe(v) for k, v in data.items()}
+
+
+def json_safe(value):
+    """Return ``value`` as something ``json.dumps`` can serialise.
+
+    Dates and datetimes become ISO strings; lists and dicts are converted
+    element by element. Anything else is returned unchanged.
+    """
+    if isinstance(value, (dt.datetime, dt.date)):
+        return value.isoformat()
+    if isinstance(value, (list, tuple)):
+        return [json_safe(item) for item in value]
+    if isinstance(value, dict):
+        return {key: json_safe(item) for key, item in value.items()}
+    return value
 
 
 def _period_bounds(period: str, tz: dt.tzinfo = CAIRO_TZ) -> tuple[Optional[dt.datetime], Optional[dt.datetime]]:

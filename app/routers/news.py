@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import logging
 from typing import Optional
 from urllib.parse import urlencode
 
@@ -29,6 +30,8 @@ from ..stats import DROWNING_SLUGS, LAKE_SLUGS, VIOLATION_SLUGS
 from ..taxonomy import GOVERNORATES, IMPORTANCE_LABELS, INCIDENT_TYPES, REVIEW_LABELS
 
 router = APIRouter()
+
+log = logging.getLogger("marsad.news")
 
 PER_PAGE = 20
 
@@ -90,15 +93,21 @@ def _render_list(request: Request, user: User, db: Session, *, preset: str = "",
     pages = max(1, (total + params.per_page - 1) // params.per_page)
     states = _states_for(db, user, [row.id for row in rows])
     if params.q:
-        db.add(
-            SearchLog(
-                user_id=user.id,
-                query=params.q[:300],
-                filters={k: v for k, v in params.as_filters().items() if k not in ("q", "user_id")},
-                result_count=total,
+        # Logging the search must never break the search itself: the results are
+        # already in hand, so a failure here is rolled back and logged only.
+        try:
+            db.add(
+                SearchLog(
+                    user_id=user.id,
+                    query=params.q[:300],
+                    filters={k: v for k, v in params.as_filters().items() if k not in ("q", "user_id")},
+                    result_count=total,
+                )
             )
-        )
-        db.commit()
+            db.commit()
+        except Exception:
+            db.rollback()
+            log.warning("could not store the search log for %r", params.q[:120], exc_info=True)
     sources = list(db.scalars(select(Source).order_by(Source.name)))
     categories_db = list(db.scalars(select(Category).order_by(Category.priority)))
 

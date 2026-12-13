@@ -2,12 +2,13 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Request
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..deps import require_user, render
-from ..models import Notification, User
+from ..models import Article, Notification, User
+from ..tzutil import live_window_start
 from ..stats import (
     by_category,
     by_governorate,
@@ -27,7 +28,16 @@ async def dashboard(request: Request, user: User = Depends(require_user), db: Se
     counts = headline_counts(db)
     latest = recent_articles(db, limit=8)
     latest_critical = recent_articles(db, limit=5, importance="critical")
-    notifications = list(db.scalars(select(Notification).order_by(Notification.created_at.desc()).limit(6)))
+    # latest alerts about articles that are still inside the live window
+    notifications = list(
+        db.scalars(
+            select(Notification)
+            .outerjoin(Article, Article.id == Notification.article_id)
+            .where(func.coalesce(Article.published_at, Notification.event_at) >= live_window_start())
+            .order_by(Notification.created_at.desc())
+            .limit(6)
+        )
+    )
     return render(
         request,
         "dashboard.html",

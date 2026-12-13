@@ -25,7 +25,7 @@ from .models import (
     UserNotification,
 )
 from .taxonomy import INCIDENT_TYPE_LABELS, IMPORTANCE_LABELS
-from .tzutil import fmt_cairo
+from .tzutil import LIVE_WINDOW_HOURS, fmt_cairo, is_live
 
 log = logging.getLogger("marsad.notify")
 
@@ -109,6 +109,18 @@ def notify_for_article(
     is_update: bool = False,
 ) -> Optional[Notification]:
     if article.importance not in ("critical", "urgent"):
+        return None
+
+    # An alert is only ever about something current. Feeds and news searches
+    # hand back items from days or weeks ago, and those must never ring the
+    # bell: they stay in the archive and in search, not in the alert list.
+    if not is_live(article.published_at):
+        log.info(
+            "no alert for article %s: published %s, outside the %sh live window",
+            article.id,
+            article.published_at,
+            LIVE_WINDOW_HOURS,
+        )
         return None
 
     now = dt.datetime.now(dt.timezone.utc)

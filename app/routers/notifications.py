@@ -12,8 +12,9 @@ from sqlalchemy.orm import Session
 from ..config import settings
 from ..db import get_db
 from ..deps import render, require_user
-from ..models import Notification, PushSubscription, User, UserNotification
+from ..models import Article, Notification, PushSubscription, User, UserNotification
 from ..taxonomy import IMPORTANCE_LABELS, INCIDENT_TYPE_LABELS
+from ..tzutil import is_live
 
 router = APIRouter()
 
@@ -21,18 +22,29 @@ router = APIRouter()
 @router.get("/notifications")
 async def notifications_page(request: Request, user: User = Depends(require_user), db: Session = Depends(get_db)):
     rows = db.execute(
-        select(UserNotification, Notification)
+        select(UserNotification, Notification, Article.published_at)
         .join(Notification, Notification.id == UserNotification.notification_id)
+        .outerjoin(Article, Article.id == Notification.article_id)
         .where(UserNotification.user_id == user.id)
         .order_by(Notification.created_at.desc())
-        .limit(100)
+        .limit(200)
     ).all()
+
+    # An alert about an article outside the live window is history. It is kept,
+    # and shown as archived, but it never sits in the list as if it were current.
+    current, archived = [], []
+    for user_notification, notification, published_at in rows:
+        stamp = published_at if published_at is not None else notification.event_at
+        bucket = current if is_live(stamp) else archived
+        bucket.append((user_notification, notification, stamp))
+
     return render(
         request,
         "notifications.html",
         user,
         db,
-        rows=rows,
+        rows=current,
+        archived=archived,
         importance_labels=IMPORTANCE_LABELS,
         type_labels=INCIDENT_TYPE_LABELS,
         push_public_key=settings.vapid_public_key,

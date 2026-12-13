@@ -1,12 +1,9 @@
 {% extends "base.html" %}
 {% import "macros.html" as m with context %}
 {% block title %}الإشعارات — {{ app_name }}{% endblock %}
-{% block content %}
-<div class="page-head"><div><h1>الإشعارات</h1><div class="sub">تنبيهات الحوادث العاجلة المرتبطة باختصاص المنظومة</div></div>
-<form method="post" action="/notifications/read"><button class="btn ghost sm" type="submit">تحديد الكل كمقروء</button></form></div>
-<div class="card">
-{% for un, n in rows %}
-<div class="news-item" style="{{ 'background:#fbfcfe' if un.is_read else '' }}">
+
+{% macro alert_item(un, n, published_at, dim=False) -%}
+<div class="news-item" style="{{ 'opacity:.65' if dim else ('background:#fbfcfe' if un.is_read else '') }}">
   <div class="news-body">
     <a class="news-title" href="/news/{{ n.article_id }}">{{ n.title }}</a>
     <div class="meta">
@@ -14,21 +11,38 @@
       <span>{{ type_labels.get(n.incident_type, n.incident_type) }}</span>
       <span>{{ n.location_text or 'المكان غير متاح' }}</span>
       <span>{{ n.source_name or 'غير متاح' }}</span>
-      <span>{{ n.created_at.strftime('%Y-%m-%d %H:%M') }}</span>
-      {% if not un.is_read %}<span class="badge pending">جديد</span>{% endif %}
+      <span title="تاريخ نشر الخبر بتوقيت القاهرة">نُشر: {{ published_at | cairo }}</span>
+      <span title="وقت وصول التنبيه بتوقيت القاهرة">وصل: {{ n.created_at | cairo }}</span>
+      {% if not un.is_read and not dim %}<span class="badge pending">جديد</span>{% endif %}
     </div>
-    <p class="news-summary" style="white-space:pre-wrap;margin-top:6px">{{ n.body }}</p>
   </div>
   <div class="news-side">
     <a class="btn sm ghost" href="{{ n.source_url }}" target="_blank" rel="noopener nofollow">الخبر ↗</a>
-    {% if not un.is_read %}
+    {% if not un.is_read and not dim %}
     <form method="post" action="/notifications/read"><input type="hidden" name="notification_id" value="{{ n.id }}">
       <button class="btn sm" type="submit">تم</button></form>
     {% endif %}
   </div>
 </div>
-{% else %}<p class="empty">لا توجد إشعارات بعد.</p>{% endfor %}
+{%- endmacro %}
+
+{% block content %}
+<div class="page-head"><div><h1>الإشعارات</h1><div class="sub">تنبيهات الحوادث العاجلة المنشورة خلال آخر 24 ساعة</div></div>
+<form method="post" action="/notifications/read"><button class="btn ghost sm" type="submit">تحديد الكل كمقروء</button></form></div>
+<div class="card">
+{% for un, n, published_at in rows %}{{ alert_item(un, n, published_at) }}{% else %}<p class="empty">لا توجد إشعارات حالية.</p>{% endfor %}
 </div>
+{% if archived %}
+<details class="card" style="margin-top:16px">
+  <summary style="cursor:pointer;padding:12px 16px">
+    <strong>تنبيهات مؤرشفة ({{ archived | length }})</strong>
+    <span class="small muted">لأخبار نُشرت قبل آخر 24 ساعة — محفوظة للسجل فقط، وليست تنبيهات حالية</span>
+  </summary>
+  <div style="padding:0 16px 8px">
+  {% for un, n, published_at in archived %}{{ alert_item(un, n, published_at, dim=True) }}{% endfor %}
+  </div>
+</details>
+{% endif %}
 {% if push_public_key %}
 <div class="card" style="margin-top:16px"><div class="card-head"><h3>إشعارات المتصفح</h3></div>
 <div class="card-body"><p class="small muted">لتفعيل إشعارات المتصفح يجب تشغيل الموقع عبر HTTPS.</p>
