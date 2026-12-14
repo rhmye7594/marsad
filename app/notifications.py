@@ -9,6 +9,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import logging
+import time
 from typing import Iterable, Optional
 
 from sqlalchemy import select
@@ -35,6 +36,12 @@ ALERT_WINDOW_HOURS = 6
 # How long the push service keeps an undelivered alert for a phone that is off
 # or asleep. Twelve hours covers a night; a zero TTL would drop it instead.
 PUSH_TTL_SECONDS = 12 * 60 * 60
+
+# The whole push step may add this much to one monitoring cycle. Devices are
+# sent to one after another with a 10s timeout each, so a growing subscriber
+# list could otherwise stretch a cycle; past the budget the rest wait for the
+# next alert instead of holding the cycle open.
+PUSH_BUDGET_SECONDS = 20
 
 
 def _aware(value: Optional[dt.datetime]) -> Optional[dt.datetime]:
@@ -199,7 +206,15 @@ def send_push_payload(session: Session, user: User, payload: dict) -> tuple[int,
 
     data = json.dumps(payload, ensure_ascii=False)
     sent = removed = 0
+    deadline = time.monotonic() + PUSH_BUDGET_SECONDS
     for sub in subscriptions:
+        if time.monotonic() > deadline:
+            log.warning(
+                "push: %ss budget reached, %s device(s) left for the next alert",
+                PUSH_BUDGET_SECONDS,
+                len(subscriptions) - sent - removed,
+            )
+            break
         try:
             webpush(
                 subscription_info={
@@ -222,6 +237,13 @@ def send_push_payload(session: Session, user: User, payload: dict) -> tuple[int,
             if status in (404, 410) or "410" in text or "404" in text:
                 session.delete(sub)
                 removed += 1
+    log.info(
+        "push: sent %s of %s device(s) for user %s, removed %s",
+        sent,
+        len(subscriptions),
+        user.id,
+        removed,
+    )
     return sent, removed
 
 

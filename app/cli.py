@@ -158,6 +158,36 @@ def cmd_backfill_dates(args) -> None:
         print(f"تعذّر قراءة صفحة الخبر في {sum(failed.values())} خبرًا ({len(failed)} نطاقًا): {top}")
 
 
+def cmd_push_selftest(args) -> None:
+    """Send one test push to the devices saved for one account.
+
+    Checks that this process has the VAPID keys and can reach the push
+    service, which is what the scheduled cycle needs for real alerts.
+    """
+    from .models import PushSubscription
+    from .notifications import send_push_payload
+
+    with SessionLocal() as session:
+        user = session.scalar(select(User).where(User.email == args.email.lower()))
+        if user is None:
+            raise SystemExit(f"لا يوجد حساب بهذا البريد: {args.email}")
+        devices = list(session.scalars(select(PushSubscription).where(PushSubscription.user_id == user.id)))
+        print(f"أجهزة مسجّلة لهذا الحساب: {len(devices)}")
+        sent, removed = send_push_payload(
+            session,
+            user,
+            {
+                "title": "اختبار إرسال من الدورة المجدولة",
+                "body": "لو الرسالة دي وصلت، يبقى إرسال التنبيهات من الدورة المجدولة شغال.",
+                "url": "/notifications",
+                "level": "normal",
+            },
+        )
+        if removed:
+            session.commit()
+        print(f"sent={sent} removed={removed}")
+
+
 def cmd_backup(args) -> None:
     path = backup_database()
     print(path)
@@ -213,6 +243,10 @@ def main(argv: list[str] | None = None) -> None:
     backfill.add_argument("--limit", type=int, default=0)
     backfill.add_argument("--force", action="store_true")
     backfill.set_defaults(func=cmd_backfill_dates)
+
+    selftest = sub.add_parser("push-selftest", help="إرسال إشعار تجريبي لأجهزة حساب واحد")
+    selftest.add_argument("--email", required=True)
+    selftest.set_defaults(func=cmd_push_selftest)
 
     sub.add_parser("backup", help="نسخة احتياطية من قاعدة البيانات").set_defaults(func=cmd_backup)
 
