@@ -1,0 +1,28 @@
+# ملف مؤقت للتحقق: يتأكد أن الدورة المجدولة على GitHub Actions تقدر ترسل
+# إشعارات الهاتف فعلًا (نفس المفاتيح ونفس الدالة التي يستخدمها التنبيه الحقيقي).
+# يُحذف بعد التحقق.
+name: marsad-push-selftest
+
+on:
+  workflow_dispatch: {}
+
+jobs:
+  selftest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Send one push from this runner
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          SECRET_KEY: ${{ secrets.SECRET_KEY }}
+          VAPID_PUBLIC_KEY: ${{ secrets.VAPID_PUBLIC_KEY }}
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+          VAPID_SUBJECT: ${{ secrets.VAPID_SUBJECT }}
+        run: python -m app.cli push-selftest --email iyr58491@gmail.com
