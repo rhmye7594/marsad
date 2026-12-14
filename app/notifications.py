@@ -94,10 +94,15 @@ def fan_out(session: Session, notification: Notification, users: Iterable[User])
             continue
         session.add(UserNotification(user_id=user.id, notification_id=notification.id))
         created += 1
-        if user.notify_push:
-            send_web_push(session, user, notification)
+        # Email first and unchanged: the channel that already works must never
+        # wait on a browser push or be lost because of one.
         if user.notify_email and user.email_verified:
             send_email_alert(user, notification)
+        if user.notify_push:
+            try:
+                send_web_push(session, user, notification)
+            except Exception as exc:  # pragma: no cover - defensive
+                log.warning("push step failed for user %s: %s", user.id, exc)
     return created
 
 
@@ -157,40 +162,63 @@ def send_email_alert(user: User, notification: Notification) -> bool:
     return send_email(user.email, subject, body)
 
 
-def send_web_push(session: Session, user: User, notification: Notification) -> int:
-    """Best-effort Web Push. Silently skipped when VAPID keys are absent."""
+def push_payload(notification: Notification) -> dict:
+    """The small JSON body the service worker turns into a notification."""
+    url = f"/news/{notification.article_id}" if notification.article_id else "/notifications"
+    return {
+        "title": notification.title,
+        "body": notification.body.split("\n")[0],
+        "url": url,
+        "level": notification.level,
+    }
+
+
+def send_push_payload(session: Session, user: User, payload: dict) -> tuple[int, int]:
+    """Best-effort Web Push to every device saved for one account.
+
+    Returns ``(sent, removed)``. It never raises: it runs inside the monitoring
+    cycle, where a push problem must not stop ingestion or the email alert.
+    A subscription the push service reports as gone (404/410) is deleted.
+    """
     if not settings.push_enabled:
-        return 0
-    subscriptions = list(session.scalars(select(PushSubscription).where(PushSubscription.user_id == user.id)))
+        return 0, 0
+    subscriptions = list(
+        session.scalars(select(PushSubscription).where(PushSubscription.user_id == user.id))
+    )
     if not subscriptions:
-        return 0
+        return 0, 0
     try:
         from pywebpush import webpush  # type: ignore
     except Exception:  # pragma: no cover - optional dependency
         log.info("pywebpush not installed; skipping push for user %s", user.id)
-        return 0
+        return 0, 0
 
-    payload = json.dumps(
-        {
-            "title": notification.title,
-            "body": notification.body.split("\n")[0],
-            "url": f"/news/{notification.article_id}",
-            "level": notification.level,
-        },
-        ensure_ascii=False,
-    )
-    sent = 0
+    data = json.dumps(payload, ensure_ascii=False)
+    sent = removed = 0
     for sub in subscriptions:
         try:
             webpush(
-                subscription_info={"endpoint": sub.endpoint, "keys": {"p256dh": sub.p256dh, "auth": sub.auth}},
-                data=payload,
+                subscription_info={
+                    "endpoint": sub.endpoint,
+                    "keys": {"p256dh": sub.p256dh, "auth": sub.auth},
+                },
+                data=data,
                 vapid_private_key=settings.vapid_private_key,
                 vapid_claims={"sub": settings.vapid_subject},
+                timeout=10,
             )
             sent += 1
         except Exception as exc:  # pragma: no cover - external service
-            log.warning("push failed for subscription %s: %s", sub.id, exc)
-            if "410" in str(exc) or "404" in str(exc):
+            status = getattr(getattr(exc, "response", None), "status_code", None)
+            text = str(exc)
+            log.warning("push failed for subscription %s: %s", sub.id, text)
+            if status in (404, 410) or "410" in text or "404" in text:
                 session.delete(sub)
+                removed += 1
+    return sent, removed
+
+
+def send_web_push(session: Session, user: User, notification: Notification) -> int:
+    """Best-effort Web Push. Silently skipped when VAPID keys are absent."""
+    sent, _removed = send_push_payload(session, user, push_payload(notification))
     return sent

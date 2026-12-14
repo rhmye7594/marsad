@@ -6,7 +6,7 @@ import logging.handlers
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
-from fastapi.responses import RedirectResponse
+from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from .config import settings
@@ -84,6 +84,27 @@ async def forbidden_handler(request: Request, exc: Forbidden):
     with SessionLocal() as db:
         user = get_current_user(request, db)
         return render(request, "errors/403.html", user, db, status_code=403)
+
+
+# Web Push needs two files at the site root, not under /static: the service
+# worker's scope is the folder it is served from, and browsers only read the
+# manifest from the page's own origin root. Both are plain files on disk.
+@app.get("/sw.js", include_in_schema=False)
+async def service_worker():
+    response = FileResponse(
+        settings.base_dir / "app" / "static" / "sw.js", media_type="application/javascript"
+    )
+    response.headers["Service-Worker-Allowed"] = "/"
+    response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
+@app.get("/manifest.webmanifest", include_in_schema=False)
+async def web_manifest():
+    return FileResponse(
+        settings.base_dir / "app" / "static" / "manifest.webmanifest",
+        media_type="application/manifest+json",
+    )
 
 
 @app.get("/healthz")

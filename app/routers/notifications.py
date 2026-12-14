@@ -84,3 +84,27 @@ async def push_subscribe(request: Request, user: User = Depends(require_user), d
         )
     db.commit()
     return JSONResponse({"ok": True})
+
+
+@router.post("/api/push/test")
+async def push_test(user: User = Depends(require_user), db: Session = Depends(get_db)):
+    """Send one test notification to this account's saved devices.
+
+    Lets a person confirm the phone is really registered without waiting for a
+    live incident. Sends only to the caller's own subscriptions.
+    """
+    if not settings.push_enabled:
+        return JSONResponse({"ok": False, "error": "الإشعارات غير مهيّأة على الخادم بعد"}, status_code=400)
+
+    from ..notifications import send_push_payload
+
+    payload = {
+        "title": "إشعار تجريبي من منظومة الرصد",
+        "body": "لو الرسالة دي وصلتك، يبقى التنبيهات شغالة على الفون ده.",
+        "url": "/notifications",
+        "level": "normal",
+    }
+    sent, removed = send_push_payload(db, user, payload)
+    if removed:
+        db.commit()
+    return JSONResponse({"ok": sent > 0, "sent": sent, "removed": removed})

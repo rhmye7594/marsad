@@ -44,8 +44,16 @@
 </details>
 {% endif %}
 {% if push_public_key %}
-<div class="card" style="margin-top:16px"><div class="card-head"><h3>إشعارات المتصفح</h3></div>
-<div class="card-body"><p class="small muted">لتفعيل إشعارات المتصفح يجب تشغيل الموقع عبر HTTPS.</p>
-<button class="btn ghost sm" id="enable-push" data-key="{{ push_public_key }}">تفعيل إشعارات المتصفح</button></div></div>
+<div class="card" style="margin-top:16px"><div class="card-head"><h3>إشعارات الهاتف</h3></div>
+<div class="card-body">
+  <p class="small muted">فعّل الإشعارات مرة واحدة من هذا الهاتف، وسيصلك تنبيه فوري عند نزول خبر عاجل، دون بريد إلكتروني ودون متجر تطبيقات. كل هاتف يُفعّل مرة واحدة من نفسه.</p>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+    <button class="btn ghost sm" id="enable-push" data-key="{{ push_public_key }}">تفعيل الإشعارات</button>
+    <button class="btn sm" id="test-push" style="display:none">إرسال إشعار تجريبي</button>
+    <span class="small" id="push-status" role="status"></span>
+  </div>
+  <p class="small muted" style="margin-top:8px">على الآيفون: أضف الموقع إلى الشاشة الرئيسية أولًا (زر المشاركة ← إضافة إلى الشاشة الرئيسية)، ثم افتحه من الأيقونة واضغط تفعيل الإشعارات.</p>
+</div></div>
+<script src="/static/js/push.js" defer></script>
 {% endif %}
 {% endblock %}
