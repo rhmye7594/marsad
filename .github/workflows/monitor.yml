@@ -35,5 +35,10 @@ jobs:
           SMTP_USER: ${{ secrets.SMTP_USER }}
           SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
           SMTP_FROM: ${{ secrets.SMTP_FROM }}
+          # Web Push: the cycle is what creates the alerts, so it needs the same
+          # VAPID pair the web app uses. Without these the push step sends nothing.
+          VAPID_PUBLIC_KEY: ${{ secrets.VAPID_PUBLIC_KEY }}
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+          VAPID_SUBJECT: ${{ secrets.VAPID_SUBJECT }}
           HOST_MIN_DELAY_SECONDS: "3"
         run: python -m app.cli run-cycle
