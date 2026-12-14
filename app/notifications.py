@@ -32,6 +32,10 @@ log = logging.getLogger("marsad.notify")
 # One alert per incident per this many hours unless the item is a real update.
 ALERT_WINDOW_HOURS = 6
 
+# How long the push service keeps an undelivered alert for a phone that is off
+# or asleep. Twelve hours covers a night; a zero TTL would drop it instead.
+PUSH_TTL_SECONDS = 12 * 60 * 60
+
 
 def _aware(value: Optional[dt.datetime]) -> Optional[dt.datetime]:
     if value is None:
@@ -206,6 +210,9 @@ def send_push_payload(session: Session, user: User, payload: dict) -> tuple[int,
                 vapid_private_key=settings.vapid_private_key,
                 vapid_claims={"sub": settings.vapid_subject},
                 timeout=10,
+                # A 12-hour TTL lets the push service hold the alert while the
+                # phone is off or asleep instead of dropping it (TTL 0 drops).
+                ttl=PUSH_TTL_SECONDS,
             )
             sent += 1
         except Exception as exc:  # pragma: no cover - external service
